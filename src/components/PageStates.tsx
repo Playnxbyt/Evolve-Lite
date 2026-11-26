@@ -25,7 +25,7 @@ export class PageBoundary extends Component<{ children: ReactNode; resetKey: str
   render() {
     if (!this.state.failed) return this.props.children
     return (
-      <div role="alert" className="glass mx-auto mt-10 max-w-md rounded-3xl p-7 text-center">
+      <div role="alert" className="surface mx-auto mt-10 max-w-md rounded-3xl p-7 text-center">
         <p className="font-display text-xl font-semibold">That page didn&rsquo;t load</p>
         <p className="mt-2 text-sm text-muted">Your data is safe. Check your connection and try again.</p>
         <div className="mt-5 flex justify-center gap-2">

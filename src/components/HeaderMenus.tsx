@@ -179,8 +179,6 @@ export function ProfileMenu({ name }: { name: string }) {
   const items: { tab: Tab; label: string; icon: 'profile' | 'evolution' | 'calendar' | 'habits' }[] = [
     { tab: 'Profile', label: 'Profile & settings', icon: 'profile' },
     { tab: 'Evolution', label: 'My evolution', icon: 'evolution' },
-    { tab: 'Habits', label: 'My habits', icon: 'habits' },
-    { tab: 'Calendar', label: 'Calendar', icon: 'calendar' },
   ]
   return (
     <>

@@ -46,16 +46,21 @@ export default function Backdrop({ className, media, scene, blur, dim }: Props) 
   // blur on phones so moving wallpapers remain smoother while scrolling.
   const minimal = typeof document !== 'undefined' && document.documentElement.dataset.visuals === 'minimal'
   const effectiveBlur = minimal ? Math.min(blur, 6) : blur
-  const filter = effectiveBlur > 0 ? `blur(${effectiveBlur}px) saturate(${1 + 0.3 * k}) brightness(${1 - 0.15 * k})` : 'none'
+  // Phones: a full-screen blur re-run on every video frame is the single most expensive thing the app did.
+  // Draw the wallpaper at a quarter of its size, blur that (16x fewer pixels), then scale it back up.
+  // Upscaling softens it further, so it looks the same as the full-size blur.
+  const shrink = media && effectiveBlur >= 8 && isTouchDevice() ? 4 : 1
+  const b = effectiveBlur / shrink
+  const filter = effectiveBlur > 0 ? `blur(${b}px) saturate(${1 + 0.3 * k}) brightness(${1 - 0.15 * k})` : 'none'
   // Keep the enlarged wallpaper centered as blur changes. Expanding via inset + width/height
   // can trigger positioning/rounding differences in browsers, making the image drift sideways.
   const fit = {
     inset: 'auto',
     left: '50%',
     top: '50%',
-    width: `${100 + 2 * over}%`,
-    height: `${100 + 2 * over}%`,
-    transform: 'translate3d(-50%, -50%, 0)',
+    width: `${(100 + 2 * over) / shrink}%`,
+    height: `${(100 + 2 * over) / shrink}%`,
+    transform: shrink > 1 ? `translate3d(-50%, -50%, 0) scale(${shrink})` : 'translate3d(-50%, -50%, 0)',
     backfaceVisibility: 'hidden' as const,
     WebkitBackfaceVisibility: 'hidden' as const,
   }

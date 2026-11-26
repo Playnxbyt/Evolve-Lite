@@ -463,7 +463,7 @@ export default function Evolution({ state, onNavigate, onAddGoal, onUpdateGoal, 
           {ev.areas.map(a => <AreaItem key={a.id} a={a} ready={ready} onNavigate={onNavigate} />)}
         </ul>
 
-        <div className="glass mt-8 rounded-2xl p-5 sm:p-6">
+        <div className="surface mt-8 rounded-2xl p-5 sm:p-6">
           <h3 className={`${eyebrow} mb-3 text-ink/70`}>What this says</h3>
           <p className="text-[17px] font-medium leading-snug">{lead}</p>
           {rest.length > 0 && <div className="mt-2 space-y-1.5 text-sm leading-relaxed text-ink/70">{rest.map((l, i) => <p key={i}>{l}</p>)}</div>}
@@ -474,7 +474,7 @@ export default function Evolution({ state, onNavigate, onAddGoal, onUpdateGoal, 
       <UltimateCard g={ultimate} now={now} ready={ready} fmt={fmt} onSet={() => openNew('long')} onEdit={() => ultimate && setModal(ultimate.goal)} onBump={ultimate ? bump(ultimate) : undefined} onOpen={() => ultimate && setJourneyId(ultimate.goal.id)} />
 
       <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-        <section className="glass fade-up rounded-2xl p-5 sm:p-6" style={delay(4)} aria-labelledby="ev-goals">
+        <section className="surface fade-up rounded-2xl p-5 sm:p-6" style={delay(4)} aria-labelledby="ev-goals">
           <div className="mb-4 flex items-center justify-between gap-3">
             <h2 id="ev-goals" className={`${eyebrow} text-ink/70`}>Your goals</h2>
             <button type="button" onClick={() => openNew('short')} className="hb-pill"><Icon name="plus" className="size-3.5" />Add goal</button>
@@ -491,7 +491,7 @@ export default function Evolution({ state, onNavigate, onAddGoal, onUpdateGoal, 
           )}
         </section>
 
-        <section className="glass fade-up rounded-2xl p-5 sm:p-6" style={delay(5)} aria-labelledby="ev-ach">
+        <section className="surface fade-up rounded-2xl p-5 sm:p-6" style={delay(5)} aria-labelledby="ev-ach">
           <div className="mb-4 flex items-baseline justify-between gap-3">
             <h2 id="ev-ach" className={`${eyebrow} text-ink/70`}>Achievements</h2>
             <span className="text-xs tabular-nums text-ink/60">{unlocked.length} of {ev.achievements.length}</span>

@@ -11,6 +11,9 @@ export const NAV: { id: string; icon: IconName }[] = [
   { id: 'Profile', icon: 'profile' },
 ]
 
+/** Phones get the five pages you open every day. Evolution and Profile live in the avatar menu (top right of every page). */
+export const MOBILE_NAV = NAV.filter(n => ['Home', 'Habits', 'Analytics', 'Calendar', 'Spaces'].includes(n.id))
+
 export type Tab = 'Home' | 'Habits' | 'Analytics' | 'Calendar' | 'Spaces' | 'Evolution' | 'Profile'
 
 interface Props {
@@ -72,13 +75,13 @@ export default function Sidebar({ tab, onChange, collapsed, onToggle }: Props) {
         </div>
       </aside>
 
-      <nav aria-label="Primary" className="glass fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 grid grid-cols-7 rounded-2xl lg:hidden">
-        {NAV.map(n => (
+      <nav aria-label="Primary" className="mnav glass fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 grid grid-cols-5 rounded-[1.4rem] lg:hidden">
+        {MOBILE_NAV.map(n => (
           <button
             key={n.id}
             onClick={() => onChange(n.id as Tab)}
             aria-current={tab === n.id ? 'page' : undefined}
-            className={`mnav-item flex flex-col items-center gap-1 py-2.5 text-[10px] ${tab === n.id ? 'text-teal' : 'text-muted'}`}
+            className={`mnav-item flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium ${tab === n.id ? 'text-teal' : 'text-ink/60'}`}
           >
             <Icon name={n.icon} className="size-5" />
             {n.id}

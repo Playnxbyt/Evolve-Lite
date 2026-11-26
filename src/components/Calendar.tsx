@@ -354,7 +354,7 @@ function UpcomingCard({ list, today, now, onPick, onAdd, children }: {
   }
 
   return (
-    <section className="glass fade-up rounded-2xl p-5" style={{ animationDelay: '270ms' }} aria-label="Coming up">
+    <section className="surface fade-up rounded-2xl p-5" style={{ animationDelay: '270ms' }} aria-label="Coming up">
       <div className="flex items-center justify-between">
         <h3 className={`${eyebrow} text-ink/55`}>Coming up</h3>
         {list.length > 0 && <span className="text-[11px] tabular-nums text-ink/45">{list.length} planned</span>}
@@ -695,7 +695,7 @@ export default function Calendar({ state, events, onToggle, startDate }: Props) 
               })}
             </div>
 
-            <section className="glass fade-up rounded-2xl p-5 sm:p-6" style={{ animationDelay: '90ms' }} aria-label="Schedule for the selected day">
+            <section className="surface fade-up rounded-2xl p-5 sm:p-6" style={{ animationDelay: '90ms' }} aria-label="Schedule for the selected day">
               {flash}
               <div key={ymd(sel)} className={paneCls}>
                 {dayHeading}
@@ -706,7 +706,7 @@ export default function Calendar({ state, events, onToggle, startDate }: Props) 
             </section>
           </div>
         ) : (
-          <section className="glass fade-up min-w-0 overflow-hidden rounded-2xl" style={{ animationDelay: '90ms' }}>
+          <section className="surface fade-up min-w-0 overflow-hidden rounded-2xl" style={{ animationDelay: '90ms' }}>
             <div key={`${view}-${ymd(days[0])}`} className={dir}>
               {view === 'month' ? (
                 <>
@@ -769,10 +769,10 @@ export default function Calendar({ state, events, onToggle, startDate }: Props) 
         <div className="min-w-0 space-y-6">
           {view === 'day' ? (
             <>
-              <section className="glass fade-up rounded-2xl p-5" style={{ animationDelay: '150ms' }} aria-label="Month overview">
+              <section className="surface fade-up rounded-2xl p-5" style={{ animationDelay: '150ms' }} aria-label="Month overview">
                 <MiniMonth sel={sel} today={today} dots={monthDots} onPick={go} />
               </section>
-              <section className="glass fade-up rounded-2xl p-5" style={{ animationDelay: '210ms' }} aria-label={isToday ? 'Today’s focus' : 'Day overview'}>
+              <section className="surface fade-up rounded-2xl p-5" style={{ animationDelay: '210ms' }} aria-label={isToday ? 'Today’s focus' : 'Day overview'}>
                 <div className="flex items-center justify-between">
                   <h3 className={`${eyebrow} text-ink/55`}>{isToday ? 'Today’s focus' : 'Day overview'}</h3>
                   {habits.length > 0 && <span className="text-xs font-medium tabular-nums text-teal">{pct}%</span>}
@@ -799,7 +799,7 @@ export default function Calendar({ state, events, onToggle, startDate }: Props) 
               </section>
             </>
           ) : (
-            <section className="glass fade-up rounded-2xl p-5" style={{ animationDelay: '150ms' }} aria-label="Selected day">
+            <section className="surface fade-up rounded-2xl p-5" style={{ animationDelay: '150ms' }} aria-label="Selected day">
               {flash}
               <div key={ymd(sel)} className={paneCls}>
                 {dayHeading}

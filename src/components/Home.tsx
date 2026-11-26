@@ -1,11 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import React, { useEffect, useMemo, useRef, useState, type JSX, type PointerEvent } from 'react'
 import {
   PRIORITY_RANK, catById, dayKey, dayPct, earliestWeekOffset, habitStreak, insight, streak, tasksOn, weekAverage, weekDots, weekStartOf,
   type AppState, type HabitFields, type Task,
 } from '../lib/core'
 import { Icon } from './Icons'
-import Collapse from './Collapse'
-import SmoothHeight from './SmoothHeight'
 import { LiveClock } from './DigitalClock'
 import { RingArc, RingValue } from './RingProgress'
 import { isTouchDevice } from '../lib/device'
@@ -19,6 +17,7 @@ import { FOCUS_EVENT, NOTES_EVENT, QUICK_EVENT, focusRequest } from './QuickActi
 import Switch from './Switch'
 import WeekNav, { SlideText, useWeekNav, weekRangeLabel } from './WeekNav'
 import TopBar from './TopBar'
+import HabitModal from './HabitModal'
 import type { Tab } from './Sidebar'
 
 interface Props {
@@ -31,6 +30,7 @@ interface Props {
   onToggle: (id: string) => void
   onAdd: (fields: HabitFields) => void
   onRemove: (id: string) => void
+  onUpdate: (id: string, fields: HabitFields) => void
   onSetName: (name: string) => void
   onNavigate: (tab: Tab) => void
 }
@@ -44,9 +44,6 @@ const CIRC = 2 * Math.PI * RING_R
 const IMG_KEY = 'evolveRingImage', FOCUS_KEY = 'evolveFocus', NOTES_KEY = 'evolveNotes'
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const LABEL: Record<Status, string> = { done: 'Complete', active: 'In progress', due: 'Due', upcoming: 'Upcoming', todo: 'To do' }
-const TONE: Record<Status, string> = {
-  done: 'text-teal/80', active: 'bg-blue/15 text-blue', due: 'bg-lifestyle/15 text-lifestyle', upcoming: 'text-muted', todo: 'text-muted',
-}
 const QUOTES = [
   'Small steps every day lead to big results.',
   'Discipline today, freedom tomorrow.',
@@ -65,7 +62,7 @@ const write = (key: string, v: unknown) => {
 }
 const eyebrow = 'text-[11px] font-medium uppercase tracking-[0.18em]'
 
-export default function Home({ state, wall, scene, onSetScene, onSetWallFile, onClearWall, onToggle, onAdd, onRemove, onSetName }: Props) {
+export default function Home({ state, wall, scene, onSetScene, onSetWallFile, onClearWall, onToggle, onRemove, onUpdate, onSetName, onNavigate }: Props) {
   const [now, setNow] = useState(() => new Date())
   const { clock: clockPrefs, ring, setClock, setRing, resetClock, resetRing } = useHeroPrefs()
   const [stored, setStored] = useState<Session | null>(() => read<Session | null>(FOCUS_KEY, null))
@@ -95,8 +92,6 @@ export default function Home({ state, wall, scene, onSetScene, onSetWallFile, on
   const [customTab, setCustomTab] = useState<CustomTab>('clock')
   const [menu, setMenu] = useState(false)
   const pillRef = useRef<HTMLDivElement>(null)
-  const [choosing, setChoosing] = useState<string | null>(null)
-  const [open, setOpen] = useState(false)
   const [allNotes, setAllNotes] = useState(false)
   const heroRef = useRef<HTMLElement>(null)
   const [pinned, setPinned] = useState<string | null>(null)
@@ -161,7 +156,6 @@ export default function Home({ state, wall, scene, onSetScene, onSetWallFile, on
       Number(status(b) === 'due') - Number(status(a) === 'due') ||
       PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] ||
       (toMin(a.time) ?? 1e4) - (toMin(b.time) ?? 1e4))[0]
-  const pickList = [...remaining, ...sorted.filter(isDone)]
   // Light the orb first, then let the task leave the focus card once the animation has played.
   const flip = (t: Task) => {
     if (flipping) return
@@ -170,19 +164,35 @@ export default function Home({ state, wall, scene, onSetScene, onSetWallFile, on
     window.setTimeout(() => { onToggle(t.id); setFlipping(null) }, 950)
   }
   const on = (t: Task) => isDone(t) || flipping === t.id
-  // Let the list fold away first, then swap the focus task, so the two animations never fight each other.
-  const choose = (id: string) => {
-    if (session) return
-    setChoosing(id)
-    setOpen(false)
-    window.setTimeout(() => { setPinned(id); setChoosing(null) }, 340)
+  // Tapping a row makes it the "Next up" task; the play button on a row starts a focus session on it straight away.
+  const choose = (id: string) => { if (!session && !done[id]) setPinned(id) }
+  const focusOn = (t: Task) => {
+    const total = (t.duration ?? 25) * 60000
+    finished.current = false
+    setPinned(t.id)
+    saveSession({ taskId: t.id, endsAt: Date.now() + total, total })
   }
   const startFocus = () => {
     if (!focusTask) { window.dispatchEvent(new CustomEvent(QUICK_EVENT, { detail: 'habit' })); return }
-    const total = (focusTask.duration ?? 25) * 60000
-    finished.current = false
-    saveSession({ taskId: focusTask.id, endsAt: Date.now() + total, total })
+    focusOn(focusTask)
   }
+  const addTask = () => window.dispatchEvent(new CustomEvent(QUICK_EVENT, { detail: 'task' }))
+
+  // The hero's own scene / video only runs while the hero is on screen (big saving on phones once you scroll to your list).
+  const [offscreen, setOffscreen] = useState(false)
+  const heroVideo = useRef<HTMLVideoElement>(null)
+  useEffect(() => {
+    const el = heroRef.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(([e]) => setOffscreen(!e.isIntersecting), { rootMargin: '0px 0px -10% 0px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+  useEffect(() => {
+    const v = heroVideo.current
+    if (!v) return
+    if (offscreen) v.pause(); else v.play().catch(() => { /* autoplay may need a gesture */ })
+  }, [offscreen, wall])
   const left = session ? Math.max(0, session.endsAt - now.getTime()) : 0
   // The global quick-action button asks for focus (from any page) and adds notes; Home just reacts.
   const startRef = useRef(startFocus)
@@ -258,7 +268,7 @@ export default function Home({ state, wall, scene, onSetScene, onSetWallFile, on
   }
   const settle = () => { heroRef.current?.style.setProperty('--px', '0'); heroRef.current?.style.setProperty('--py', '0') }
   const delay = (n: number) => ({ animationDelay: `${n * 90}ms` })
-  const btn = 'rounded-lg border border-white/10 px-3.5 py-2 text-sm transition-colors hover:border-teal/40 hover:text-teal'
+  const btn = 'rounded-full border border-white/15 px-3.5 py-1.5 text-sm transition-colors hover:border-teal/40 hover:text-teal'
 
   const date = now.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
   const quote = QUOTES[Math.floor(now.getTime() / 86400000) % QUOTES.length]
@@ -270,23 +280,132 @@ export default function Home({ state, wall, scene, onSetScene, onSetWallFile, on
       </span>
     )
   }
-  const upNext = remaining.filter(t => t.id !== focusTask?.id)
   const sub = (t: Task) => `${catById(t.catId).label}${t.time ? ` · ${t.time}` : ''}${t.duration ? ` · ${t.duration} min` : ''}`
 
-  return (
-    <div>
-      <section ref={heroRef} onPointerMove={nudge} onPointerLeave={settle}
-        className="hero-glass fade-up relative isolate overflow-hidden rounded-3xl border border-white/10 shadow-2xl shadow-black/50" style={delay(0)}>
-        {wall ? (
-          wall.kind === 'video'
-            ? <video src={wall.url} autoPlay muted loop playsInline aria-hidden="true" className="absolute inset-0 size-full object-cover" preload={minimal ? 'metadata' : 'auto'} />
-            : <img src={wall.url} alt="" className="wall-zoom absolute inset-0 size-full object-cover" />
-        ) : <LiveScene theme={scene.theme} hero />}
-        <div aria-hidden="true" className="absolute inset-0" style={{ backgroundColor: `rgba(3, 9, 14, ${scene.dim})` }} />
-        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-br from-black/45 via-transparent to-transparent" />
+  // ── Select mode: long-press (or right-click) a task to select it, then tap others to add them. ──
+  const [selected, setSelected] = useState<Set<string> | null>(null)
+  const [editing, setEditing] = useState<Task | null>(null)
+  const selecting = selected !== null
+  const press = useRef<{ timer: number; x: number; y: number }>({ timer: 0, x: 0, y: 0 })
+  const buzz = () => { try { navigator.vibrate?.(15) } catch { /* unsupported */ } }
+  const startSelect = (id: string) => { buzz(); setSelected(new Set([id])) }
+  const toggleSel = (id: string) => setSelected(cur => {
+    const n = new Set(cur ?? [])
+    if (n.has(id)) n.delete(id); else n.add(id)
+    return n.size ? n : null
+  })
+  const exitSelect = () => setSelected(null)
+  const anyTimed = sorted.some(t => !!t.time)
+  const allSelected = selecting && sorted.length > 0 && sorted.every(t => selected!.has(t.id))
+  const selectAll = () => setSelected(allSelected ? null : new Set(sorted.map(t => t.id)))
+  const deleteSelected = () => {
+    if (!selected?.size) return
+    const n = selected.size
+    if (!confirm(n === 1 ? 'Delete this task from today onward?' : `Delete these ${n} tasks from today onward?`)) return
+    selected.forEach(id => onRemove(id))
+    exitSelect()
+  }
+  const editSelected = () => {
+    const id = selected && [...selected][0]
+    const t = id ? tasks.find(x => x.id === id) : null
+    if (t) { setEditing(t); exitSelect() }
+  }
+  // Drop ids that no longer exist (deleted elsewhere / a new day), and leave select mode with Escape.
+  useEffect(() => {
+    if (!selected) return
+    const live = new Set(sorted.map(t => t.id))
+    if ([...selected].some(id => !live.has(id))) {
+      const n = new Set([...selected].filter(id => live.has(id)))
+      setSelected(n.size ? n : null)
+    }
+  })
+  useEffect(() => {
+    if (!selecting) return
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelected(null) }
+    window.addEventListener('keydown', esc)
+    return () => window.removeEventListener('keydown', esc)
+  }, [selecting])
+  // The finger that finished a long-press must not also "tap" whatever ends up under it. Phones only sometimes send
+  // that click, so: ignore one click that lands right as that finger lifts, and forget about it on the next touch.
+  const swallowLiftClick = () => {
+    let upAt = 0
+    const up = () => { upAt = Date.now(); window.addEventListener('pointerdown', done, true) }
+    const click = (e: MouseEvent) => { if (upAt && Date.now() - upAt < 300) { e.stopPropagation(); e.preventDefault() } done() }
+    const done = () => {
+      window.removeEventListener('pointerup', up, true); window.removeEventListener('click', click, true)
+      window.removeEventListener('pointerdown', done, true); window.clearTimeout(t)
+    }
+    window.addEventListener('pointerup', up, true)
+    window.addEventListener('click', click, true)
+    const t = window.setTimeout(done, 2000)
+  }
+  const pressHandlers = (id: string) => ({
+    onPointerDown: (e: PointerEvent<HTMLElement>) => {
+      const p = press.current
+      if (e.button !== 0 || selecting) return
+      p.x = e.clientX; p.y = e.clientY
+      window.clearTimeout(p.timer)
+      p.timer = window.setTimeout(() => { p.timer = 0; swallowLiftClick(); startSelect(id) }, 450)
+    },
+    onPointerMove: (e: PointerEvent<HTMLElement>) => {
+      const p = press.current
+      if (p.timer && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 8) { window.clearTimeout(p.timer); p.timer = 0 }
+    },
+    onPointerUp: () => { window.clearTimeout(press.current.timer); press.current.timer = 0 },
+    onPointerCancel: () => { window.clearTimeout(press.current.timer); press.current.timer = 0 },
+    onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); if (!selecting) startSelect(id) },
+  })
+  // While selecting, the orb and pet step aside so the action bar has the bottom of the screen to itself.
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-selecting', selecting)
+    return () => document.documentElement.removeAttribute('data-selecting')
+  }, [selecting])
 
-        <div className="relative p-5 pb-16 sm:p-8 sm:pb-16">
-          <TopBar name={state.name}>
+  const customize: { label: string; icon: JSX.Element; run: () => void }[] = [
+    { label: 'Wallpaper', icon: <Icon name="image" className="size-4 text-teal" />, run: () => setModal('wall') },
+    { label: 'Clock', icon: <Icon name="clock" className="size-4 text-teal" />, run: () => { setCustomTab('clock'); setModal('custom') } },
+    { label: 'Ring text', icon: <Icon name="edit" className="size-4 text-teal" />, run: () => { setCustomTab('ring'); setModal('custom') } },
+    { label: 'Ring image', icon: <Icon name="goal" className="size-4 text-teal" />, run: () => fileRef.current?.click() },
+    ...(ringImg ? [{ label: 'Remove ring image', icon: <Icon name="close" className="size-4 text-teal" />, run: resetImage }] : []),
+  ]
+  const customizeMenu = (
+    <div ref={pillRef} className="relative">
+      <button onClick={() => setMenu(o => !o)} aria-haspopup="menu" aria-expanded={menu} aria-label="Customize home" title="Customize home"
+        className="grid size-10 place-items-center rounded-full text-ink/75 transition-colors hover:bg-white/[0.08] hover:text-ink">
+        <Icon name="sliders" className="size-[19px]" />
+      </button>
+      <ul role="menu" aria-label="Customize home" inert={!menu}
+        className={`glass absolute right-0 top-full z-40 mt-2 w-48 origin-top-right rounded-2xl p-1.5 transition-[opacity,transform] duration-200 ease-out ${menu ? 'scale-100 opacity-100' : 'pointer-events-none scale-95 opacity-0'}`}>
+        {customize.map(m => (
+          <li key={m.label} role="none">
+            <button role="menuitem" onClick={() => { setMenu(false); m.run() }}
+              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm transition-colors hover:bg-white/10 hover:text-teal">
+              {m.icon}{m.label}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <input ref={fileRef} type="file" accept="image/*" hidden onChange={e => { pickImage(e.target.files?.[0]); e.target.value = '' }} />
+    </div>
+  )
+
+  return (
+    <div className="home">
+      {/* ── Hero: clock, greeting and the progress dial sit straight on the scene (no card around them) ── */}
+      <section ref={heroRef} onPointerMove={nudge} onPointerLeave={settle} data-offscreen={offscreen || undefined}
+        className="home-hero relative isolate -mx-5 -mt-6 lg:mx-0 lg:mt-0 lg:overflow-hidden lg:rounded-3xl lg:border lg:border-white/10">
+        <div aria-hidden="true" className="home-hero-media absolute inset-0 -z-10 overflow-hidden">
+          {wall ? (
+            wall.kind === 'video'
+              ? <video ref={heroVideo} src={wall.url} autoPlay muted loop playsInline className="absolute inset-0 size-full object-cover" preload={minimal ? 'metadata' : 'auto'} />
+              : <img src={wall.url} alt="" className="wall-zoom absolute inset-0 size-full object-cover" />
+          ) : <LiveScene theme={scene.theme} hero />}
+          <div className="absolute inset-0" style={{ backgroundColor: `rgba(3, 9, 14, ${scene.dim})` }} />
+          <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/20" />
+        </div>
+
+        <div className="relative px-5 pb-8 pt-6 sm:px-8 lg:pb-8 lg:pt-8">
+          <TopBar name={state.name} actions={customizeMenu}>
             <div className="[text-shadow:0_1px_14px_rgba(0,0,0,0.55)]">
               {clockPrefs.date && <p className="mb-1 text-sm text-ink/70">{date}</p>}
               <LiveClock prefs={clockPrefs} />
@@ -294,15 +413,15 @@ export default function Home({ state, wall, scene, onSetScene, onSetWallFile, on
                 Good {hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'},{' '}
                 <button onClick={askName} title="Change name" className="hover:text-teal">{state.name || 'there'}</button>
               </p>
-              <p className="mt-1 max-w-xs text-sm text-ink/70">Progress isn&rsquo;t about being perfect, it&rsquo;s about showing up.</p>
+              <p className="mt-1 max-w-xs text-sm text-ink/70">{quote}</p>
             </div>
           </TopBar>
 
-          <div className="grid items-start gap-8 md:grid-cols-[auto_minmax(0,1fr)] md:gap-10">
+          <div className="grid items-center gap-6 md:grid-cols-[auto_minmax(0,1fr)] md:gap-10">
             <div className="flex flex-col items-center text-center">
-              <div className="relative size-[230px] sm:size-[250px]">
-                <div aria-hidden="true" className="absolute -inset-6 rounded-full bg-[radial-gradient(circle,rgba(61,220,151,0.14),transparent_70%)]" />
-                <div className="absolute inset-[7.5%] overflow-hidden rounded-full bg-white/[0.07] shadow-[inset_0_0_36px_rgba(255,255,255,0.16)] ring-1 ring-white/25 backdrop-blur-xl">
+              <div className="relative size-[200px] sm:size-[230px]">
+                <div aria-hidden="true" className="absolute -inset-5 rounded-full bg-[radial-gradient(circle,rgba(61,220,151,0.14),transparent_70%)]" />
+                <div className="ring-face absolute inset-[7.5%] overflow-hidden rounded-full bg-white/[0.07] shadow-[inset_0_0_36px_rgba(255,255,255,0.16)] ring-1 ring-white/25">
                   {ringImg && <img src={ringImg} alt="" className="h-full w-full object-cover" />}
                   <div className={`absolute inset-0 ${ringImg ? 'bg-[radial-gradient(circle,rgba(3,9,14,0.7),rgba(3,9,14,0.1)_85%)]' : ''}`} />
                 </div>
@@ -319,273 +438,244 @@ export default function Home({ state, wall, scene, onSetScene, onSetWallFile, on
                 <div aria-hidden="true" className="dial-hand minute" style={{ transform: `rotate(${minDeg}deg)` }}><i /></div>
                 <div className="absolute inset-0 grid place-content-center [text-shadow:0_1px_12px_rgba(0,0,0,0.5)]">
                   <div className="font-display text-5xl font-medium tabular-nums tracking-tight"><RingValue pct={pct} /><span className="text-2xl text-ink/80">%</span></div>
-                  <div className="mx-auto mt-1 max-w-[9.5rem] text-balance break-words text-center text-xs leading-tight text-ink/85">{ring.label.trim() || DEFAULT_RING_LABEL}</div>
+                  <div className="mx-auto mt-1 max-w-[9rem] text-balance break-words text-center text-xs leading-tight text-ink/85">{ring.label.trim() || DEFAULT_RING_LABEL}</div>
                   {ring.count && <div className="mt-0.5 text-[11px] tabular-nums text-ink/70">{doneCount} / {tasks.length} completed</div>}
                 </div>
               </div>
-              <p className="mt-5 text-sm text-ink/75 [text-shadow:0_1px_10px_rgba(0,0,0,0.5)]">{statement}</p>
-              <div className="mt-1 flex gap-1 text-xs text-ink/60">
-                <button onClick={() => fileRef.current?.click()} className="rounded-md px-2 py-1.5 hover:text-teal">Change ring image</button>
-                {ringImg && <button onClick={resetImage} className="rounded-md px-2 py-1.5 hover:text-teal">Reset</button>}
-                <input ref={fileRef} type="file" accept="image/*" hidden onChange={e => { pickImage(e.target.files?.[0]); e.target.value = '' }} />
-              </div>
+              <p className="mt-4 text-sm text-ink/80 [text-shadow:0_1px_10px_rgba(0,0,0,0.5)]">{statement}</p>
             </div>
 
-            <div className="space-y-4">
-              <section className="glass liquid glass-live overflow-hidden rounded-2xl">
-                <SmoothHeight>
-                <button onClick={() => tasks.length && setOpen(o => !o)} aria-expanded={open} aria-controls="focus-list" disabled={!tasks.length}
-                  className="block w-full rounded-t-2xl px-5 pb-1 pt-4 text-left transition-colors hover:bg-white/[0.03]">
-                  <span className="flex items-center justify-between gap-3">
-                    <span className={`${eyebrow} text-teal`}>Today&rsquo;s focus</span>
-                    {tasks.length > 0 && (
-                      <span className="flex items-center gap-2 text-xs text-ink/70">
-                        <span aria-hidden={open || pickList.length < 2}
-                          className={`overflow-hidden whitespace-nowrap rounded-full bg-white/10 py-0.5 transition-[max-width,opacity,padding] duration-300 ease-out ${!open && pickList.length > 1 ? 'max-w-24 px-2 opacity-100' : 'max-w-0 px-0 opacity-0'}`}>+{pickList.length - 1} more</span>
-                        <span className="grid size-8 place-items-center rounded-full bg-white/10">
-                          <Icon name="chevron" className={`size-4 transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] ${open ? '-rotate-90' : 'rotate-90'}`} />
-                        </span>
+            {/* Up next: the one action card on the hero (start a focus session, or tick it off) */}
+            <div className="glass up-next min-w-0 overflow-hidden rounded-2xl p-4">
+              {session && focusTask ? (
+                <div>
+                  <div className="flex items-center gap-3">
+                    {tile(focusTask, 'size-10')}
+                    <div className="min-w-0 flex-1">
+                      <p className={`${eyebrow} text-teal`}>Focusing</p>
+                      <p className="truncate font-semibold">{focusTask.text}</p>
+                    </div>
+                    <button onClick={() => saveSession(null)} className={`${btn} text-ink/75`}>Stop</button>
+                  </div>
+                  <div className="mt-3 flex items-end justify-between">
+                    <span className="font-display text-4xl font-light tabular-nums">{mmss(left)}</span>
+                    <span className="text-xs text-ink/60">{focusTask.duration ?? 25} min session</span>
+                  </div>
+                  <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/15">
+                    <div className="h-full rounded-full bg-gradient-to-r from-mint to-blue transition-[width] duration-1000 ease-linear" style={{ width: `${100 - (left / session.total) * 100}%` }} />
+                  </div>
+                </div>
+              ) : focusTask ? (
+                <div className="flex items-center gap-3">
+                  <span key={`next-${focusTask.id}`} className="swap flex min-w-0 flex-1 items-center gap-3">
+                    {tile(focusTask, 'size-10')}
+                    <span className="min-w-0">
+                      <span className={`${eyebrow} block text-teal`}>Up next</span>
+                      <span className="block truncate font-semibold leading-snug">{focusTask.text}</span>
+                      <span className="block truncate text-xs text-ink/65">
+                        {focusTask.duration ?? 25} min{habitStreak(state, focusTask, now) > 0 && ` · ${habitStreak(state, focusTask, now)}-day streak`}
                       </span>
-                    )}
+                    </span>
                   </span>
-                  {focusTask ? (
-                    <span key={focusTask.id} className="swap mt-3 flex items-center gap-3 pb-3">
-                      {tile(focusTask, 'size-11')}
-                      <span className="min-w-0">
-                        <span className="block truncate text-xl font-semibold leading-tight">{focusTask.text}</span>
-                        <span className="block truncate text-sm text-ink/65">{sub(focusTask)}</span>
-                      </span>
-                    </span>
-                  ) : (
-                    <span className="swap mt-3 block pb-3">
-                      <span className="block text-lg font-semibold">{tasks.length ? 'Nothing left today.' : 'Nothing planned yet.'}</span>
-                      <span className="block text-sm text-ink/65">{tasks.length ? 'Everything is complete. Rest well.' : 'Add a habit or task to set your focus.'}</span>
-                    </span>
-                  )}
-                </button>
-
-                {focusTask && (
-                  <div className="px-5 pb-4">
-                    {session ? (
-                      <div>
-                        <div className="flex items-end justify-between">
-                          <span className="text-3xl font-light tabular-nums">{mmss(left)}</span>
-                          <button onClick={() => saveSession(null)} className={`${btn} text-ink/70`}>Stop</button>
-                        </div>
-                        <div className="mt-3 h-1 overflow-hidden rounded-full bg-white/15">
-                          <div className="h-full rounded-full bg-gradient-to-r from-mint to-blue transition-[width] duration-1000 ease-linear" style={{ width: `${100 - (left / session.total) * 100}%` }} />
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <p className="text-sm text-ink/65">
-                          {focusTask.duration ?? 25} min{focusTask.duration ? ' estimated' : ' session'}
-                          {habitStreak(state, focusTask, now) > 0 && ` · ${habitStreak(state, focusTask, now)}-day streak`}
-                        </p>
-                        <div className="flex items-center gap-4">
-                          <label className="flex items-center gap-2 text-xs text-ink/70">
-                            Done<Switch key={focusTask.id} checked={on(focusTask)} onChange={() => flip(focusTask)} label={`Mark ${focusTask.text} done`} />
-                          </label>
-                          <button onClick={startFocus} className="flex items-center gap-1.5 rounded-lg bg-teal px-4 py-2 text-sm font-medium text-bg transition-opacity hover:opacity-90">
-                            Start focus<Icon name="chevron" className="size-4" />
-                          </button>
-                        </div>
-                      </div>
-                    )}
+                  <button onClick={startFocus} aria-label={`Start focus on ${focusTask.text}`}
+                    className="flex shrink-0 items-center gap-1.5 rounded-full bg-teal px-3.5 py-2 text-sm font-semibold text-bg transition-opacity hover:opacity-90">
+                    <Icon name="play" className="size-3.5" />Focus
+                  </button>
+                  <Switch key={`done-${focusTask.id}`} checked={on(focusTask)} onChange={() => flip(focusTask)} label={`Mark ${focusTask.text} done`} />
+                </div>
+              ) : (
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="font-semibold">{tasks.length ? 'All done for today' : 'Nothing planned yet'}</p>
+                    <p className="text-sm text-ink/65">{tasks.length ? 'Rest well. Tomorrow starts fresh.' : 'Add a task or habit to get going.'}</p>
                   </div>
-                )}
-                </SmoothHeight>
-
-                <Collapse id="focus-list" open={open}>
-                  <div className="fl-list" data-open={open}>
-                    <ul className="max-h-72 space-y-1 overflow-y-auto overscroll-contain border-t border-white/10 px-3 py-3">
-                      {pickList.map((t, i) => (
-                        <li key={t.id} style={{ ['--i' as string]: Math.min(i, 8) }}
-                          className={`fl-item flex items-center rounded-xl ${t.id === (choosing ?? focusTask?.id) ? 'bg-teal/10 ring-1 ring-teal/30' : 'hover:bg-white/[0.06]'}`}>
-                          <button disabled={isDone(t) || !!session || t.id === focusTask?.id}
-                            onClick={() => choose(t.id)}
-                            className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2.5 py-2.5 text-left disabled:cursor-default">
-                            {tile(t, 'size-8')}
-                            <span className="min-w-0 flex-1">
-                              <span className={`block truncate text-sm transition-colors duration-300 ${isDone(t) ? 'text-ink/40 line-through' : ''}`}>{t.text}</span>
-                              <span className="block truncate text-xs text-ink/60">{sub(t)}</span>
-                            </span>
-                            {t.id === (choosing ?? focusTask?.id) && <span className="text-[10px] font-medium uppercase tracking-wider text-teal">Focus</span>}
-                          </button>
-                          <div className="pr-3"><Switch checked={on(t)} onChange={() => flip(t)} label={`Mark ${t.text} done`} /></div>
-                        </li>
-                      ))}
-                    </ul>
-                    <p className="px-5 pb-3 text-xs text-ink/55">{session ? 'Stop the timer to switch focus.' : 'Tap a task to make it your focus.'}</p>
-                  </div>
-                </Collapse>
-              </section>
-
-              {notes.length > 0 && (
-                <section aria-label="Quick notes" className="glass liquid note-in rounded-2xl p-4 sm:p-5">
-                  <div className="mb-2 flex items-center justify-between">
-                    <h2 className={`${eyebrow} text-teal`}>Quick notes</h2>
-                    <span className="text-xs text-ink/60">{notes.length} saved</span>
-                  </div>
-                  <ul className="space-y-1">
-                    {notes.slice(0, allNotes ? 30 : 3).map(n => (
-                      <li key={n.id} className="note-in flex items-start gap-2 rounded-xl pl-3 hover:bg-white/[0.05]">
-                        <span className="min-w-0 flex-1 py-2.5">
-                          <span className="line-clamp-3 break-words text-sm text-ink/90">{n.text}</span>
-                          <span className="text-[11px] text-ink/50">{ago(n.at)}</span>
-                        </span>
-                        <button onClick={() => saveNotes(notes.filter(x => x.id !== n.id))} aria-label="Delete note"
-                          className="grid size-11 shrink-0 place-items-center rounded-xl text-ink/55 transition-colors hover:bg-red-400/15 hover:text-red-400">
-                          <Icon name="close" className="size-[18px]" />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                  {notes.length > 3 && (
-                    <button onClick={() => setAllNotes(v => !v)} className="mt-1 rounded-lg px-2 py-2 text-xs text-ink/65 hover:text-teal">
-                      {allNotes ? 'Show fewer' : `Show ${Math.min(notes.length, 30) - 3} more`}
-                    </button>
-                  )}
-                </section>
+                  {!tasks.length && <button onClick={addTask} className={btn}>Add</button>}
+                </div>
               )}
             </div>
           </div>
-        </div>
-
-        <div ref={pillRef} className="absolute bottom-4 right-4 z-10">
-          <ul role="menu" aria-label="Customize the hero card" inert={!menu}
-            className={`glass liquid absolute bottom-full right-0 mb-2 w-44 origin-bottom-right rounded-2xl p-1.5 transition-[opacity,transform] duration-200 ease-out ${menu ? 'scale-100 opacity-100' : 'pointer-events-none scale-95 opacity-0'}`}>
-            {([
-              { label: 'Wallpaper', icon: <Icon name="image" className="size-4 text-teal" />, run: () => setModal('wall') },
-              { label: 'Clock', icon: <svg viewBox="0 0 24 24" className="size-4 text-teal" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>, run: () => { setCustomTab('clock'); setModal('custom') } },
-              { label: 'Ring text', icon: <svg viewBox="0 0 24 24" className="size-4 text-teal" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 1 1-8.5 8.5" /><path d="M9 12h6" /></svg>, run: () => { setCustomTab('ring'); setModal('custom') } },
-            ]).map(m => (
-              <li key={m.label} role="none">
-                <button role="menuitem" onClick={() => { setMenu(false); m.run() }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm transition-colors hover:bg-white/10 hover:text-teal">
-                  {m.icon}{m.label}
-                </button>
-              </li>
-            ))}
-          </ul>
-          <button onClick={() => setMenu(o => !o)} aria-haspopup="menu" aria-expanded={menu}
-            className="glass liquid flex items-center gap-2 rounded-full py-2 pl-3 pr-4 text-xs transition-colors hover:text-teal">
-            <Icon name="image" className="size-4" />Wallpaper
-          </button>
         </div>
       </section>
 
-      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-        <section className="glass liquid fade-up rounded-2xl p-5 sm:p-6" style={delay(2)}>
-          <div className="mb-3 flex items-baseline justify-between">
-            <h2 className={`${eyebrow} text-ink/70`}>Today</h2>
-            <span className="text-xs tabular-nums text-ink/60">{doneCount}/{tasks.length}</span>
+      {/* ── Content: plain sections, no glass. Glass is kept for things you tap that float (nav, menus, the Up next card). ── */}
+      <div className="mt-2 grid items-start gap-x-6 gap-y-7 lg:mt-8 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+        <section aria-labelledby="home-today" className="fade-up" style={delay(1)}>
+          {selecting ? (
+            <div className="section-head sel-head">
+              <button onClick={exitSelect} className="flex items-center gap-1.5 rounded-full px-2 py-1.5 text-sm text-ink/80 hover:text-ink" aria-label="Cancel selection">
+                <Icon name="close" className="size-4" />Cancel
+              </button>
+              <span className="text-sm font-semibold tabular-nums">{selected!.size} selected</span>
+              <button onClick={selectAll} className="rounded-full px-2 py-1.5 text-sm font-medium text-teal">{allSelected ? 'Deselect all' : 'Select all'}</button>
+            </div>
+          ) : (
+            <div className="section-head">
+              <h2 id="home-today" className="section-title">Today</h2>
+              <span className="flex items-center gap-3">
+                <span className="text-xs tabular-nums text-ink/60">{doneCount} of {tasks.length} done</span>
+                <button onClick={addTask} aria-label="Add a task" className="grid size-8 place-items-center rounded-full bg-white/[0.08] text-ink/80 transition-colors hover:bg-teal/20 hover:text-teal">
+                  <Icon name="plus" className="size-4" />
+                </button>
+              </span>
+            </div>
+          )}
+          <div className="surface overflow-hidden rounded-2xl" data-selecting={selecting || undefined}>
+            {sorted.length === 0 ? (
+              <div className="px-4 py-6 text-center">
+                <p className="text-sm text-ink/65">Nothing scheduled today.</p>
+                <button onClick={addTask} className={`${btn} mt-3`}>Add your first task</button>
+              </div>
+            ) : (
+              <ul className="divide-y divide-white/[0.07]">
+                {sorted.map(t => {
+                  const st = status(t)
+                  const isNext = !session && !selecting && t.id === focusTask?.id
+                  const picked = !!selected?.has(t.id)
+                  // Time column only exists when some task today has a time; untimed rows just leave the space empty.
+                  const timeCol = anyTimed && (
+                    <span className="w-11 shrink-0 text-left">
+                      {t.time && <span className={`block text-sm font-semibold tabular-nums ${on(t) ? 'text-ink/40' : st === 'due' ? 'text-lifestyle' : 'text-ink/90'}`}>{t.time}</span>}
+                    </span>
+                  )
+                  const body = (
+                    <span className="min-w-0 flex-1">
+                      <span className={`block truncate text-[15px] transition-colors duration-300 ${on(t) ? 'text-ink/40 line-through' : ''}`}>{t.text}</span>
+                      <span className="block truncate text-xs text-ink/55">
+                        {catById(t.catId).label}{t.duration ? ` · ${t.duration} min` : ''}
+                        {!on(t) && (st === 'due' || st === 'active') && <span className={st === 'due' ? 'text-lifestyle' : 'text-blue'}> · {LABEL[st]}</span>}
+                        {on(t) && <span className="text-teal/80"> · Done</span>}
+                      </span>
+                    </span>
+                  )
+                  return (
+                    <li key={t.id} data-next={isNext || undefined} data-picked={picked || undefined} {...pressHandlers(t.id)}
+                      className="today-row flex items-center gap-3 px-3 py-2.5 sm:px-4">
+                      {selecting ? (
+                        <button onClick={() => toggleSel(t.id)} role="checkbox" aria-checked={picked} aria-label={`Select ${t.text}`}
+                          className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                          <span className={`sel-box grid size-6 shrink-0 place-items-center rounded-full border-2 ${picked ? 'border-teal bg-teal text-bg' : 'border-white/30'}`}>
+                            {picked && <Icon name="check" className="size-3.5" />}
+                          </span>
+                          {timeCol}
+                          {tile(t)}
+                          {body}
+                        </button>
+                      ) : (
+                        <>
+                          <button onClick={() => choose(t.id)} disabled={!!session}
+                            title={on(t) ? 'Hold to edit or delete' : 'Tap to make it next · hold to edit or delete'}
+                            className="flex min-w-0 flex-1 items-center gap-3 text-left disabled:cursor-default">
+                            {timeCol}
+                            {tile(t)}
+                            {body}
+                          </button>
+                          {!on(t) && !session && (
+                            <button onClick={() => focusOn(t)} aria-label={`Start focus on ${t.text}`} title="Start focus"
+                              className="grid size-9 shrink-0 place-items-center rounded-full text-ink/55 transition-colors hover:bg-teal/15 hover:text-teal">
+                              <Icon name="play" className="size-3.5" />
+                            </button>
+                          )}
+                          <Switch checked={on(t)} onChange={() => flip(t)} label={`Mark ${t.text} done`} />
+                        </>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+            <button onClick={() => onNavigate('Habits')}
+              className="flex w-full items-center justify-between border-t border-white/[0.07] px-4 py-3 text-sm text-teal transition-colors hover:bg-white/[0.04]">
+              <span>View all habits</span>
+              <span className="flex items-center gap-1 text-xs text-ink/55">Edit, history &amp; streaks<Icon name="chevron" className="size-4 text-teal" /></span>
+            </button>
           </div>
-          {sorted.length === 0 && <p className="py-4 text-sm text-ink/60">Nothing scheduled. Use the + button to add a task or habit.</p>}
-          <ul className="divide-y divide-white/10">
-            {sorted.map(t => {
-              const st = status(t)
-              return (
-                <li key={t.id} className="group grid grid-cols-[2.75rem_auto_minmax(0,1fr)_auto] items-center gap-x-3 py-2.5">
-                  <span className="text-sm tabular-nums text-ink/60">{t.time ?? '—'}</span>
-                  {tile(t)}
-                  <div className="min-w-0">
-                    <p className={`truncate text-[15px] transition-colors duration-300 ${on(t) ? 'text-ink/40 line-through' : ''}`}>{t.text}</p>
-                    <p className="truncate text-xs text-ink/60">{catById(t.catId).label}{t.duration ? ` · ${t.duration} min` : ''}</p>
-                  </div>
-                  <span className="flex items-center gap-1 sm:gap-2">
-                    <span className={`hidden rounded-md px-2 py-0.5 text-xs transition-colors sm:block ${TONE[on(t) ? 'done' : st]}`}>{LABEL[on(t) ? 'done' : st]}</span>
-                    <button onClick={() => { if (confirm('Delete this from today onward?')) onRemove(t.id) }} aria-label={`Delete ${t.text}`}
-                      className="grid size-9 place-items-center rounded-lg text-ink/55 transition-all hover:bg-red-400/15 hover:text-red-400 focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
-                      <Icon name="close" className="size-4" />
-                    </button>
-                    <Switch checked={on(t)} onChange={() => flip(t)} label={`Mark ${t.text} done`} />
-                  </span>
-                </li>
-              )
-            })}
-          </ul>
+          {sorted.length > 0 && !selecting && <p className="mt-2 px-1 text-[11px] text-ink/45">Tap a task to make it next. Hold a task to edit, delete or select several.</p>}
         </section>
 
-        <div className="space-y-6">
-          <section className="glass liquid fade-up rounded-2xl p-5 sm:p-6" style={delay(3)}>
-            <div className="mb-3 flex items-baseline justify-between">
-              <h2 className={`${eyebrow} text-ink/70`}>Weekly momentum</h2>
+        <div className="space-y-7">
+          <section aria-labelledby="home-week" className="fade-up" style={delay(2)}>
+            <div className="section-head">
+              <h2 id="home-week" className="section-title">This week</h2>
               <span className="flex items-center gap-1 text-xs text-ink/65"><Icon name="flame" className="size-3.5 text-orange-400" />{days} day streak</span>
             </div>
-            <WeekNav showReset className="mb-4" offset={off} dir={nav.dir} label={weekRangeLabel(weekStartOf(now, off))}
-              canPrev={nav.canPrev} canNext={nav.canNext} onPrev={nav.prev} onNext={nav.next} onReset={nav.reset} />
-            <div className="grid grid-cols-7 gap-1.5 text-center">
-              {week.map((d, i) => {
-                const fill = d.future || !d.hasTasks ? 0 : d.pct > 0 ? Math.max(d.pct, 12) : 0
-                return (
-                  <div key={i} className="flex flex-col items-center gap-2">
-                    <div title={d.future || !d.hasTasks ? '' : `${d.pct}%`}
-                      className={`relative h-20 w-full max-w-7 overflow-hidden rounded-full bg-white/[0.07] shadow-[inset_0_1px_2px_rgba(0,0,0,0.25)] ${d.isToday ? 'ring-1 ring-teal/60 ring-offset-2 ring-offset-transparent' : ''} ${d.future || !d.hasTasks ? 'border border-dashed border-white/15' : ''}`}>
-                      <span className="bar-grow bar-fill absolute inset-x-0 bottom-0 rounded-full bg-gradient-to-t from-mint to-blue"
-                        style={{ height: `${fill}%`, transitionDelay: `${i * 45}ms`, ['--i' as string]: i, boxShadow: d.pct === 100 && d.hasTasks ? '0 0 14px rgba(61,220,151,0.6)' : '0 0 0 rgba(61,220,151,0)' }} />
+            <div className="surface rounded-2xl p-4">
+              <WeekNav showReset className="mb-3" offset={off} dir={nav.dir} label={weekRangeLabel(weekStartOf(now, off))}
+                canPrev={nav.canPrev} canNext={nav.canNext} onPrev={nav.prev} onNext={nav.next} onReset={nav.reset} />
+              <div className="grid grid-cols-7 gap-1.5 text-center">
+                {week.map((d, i) => {
+                  const fill = d.future || !d.hasTasks ? 0 : d.pct > 0 ? Math.max(d.pct, 12) : 0
+                  return (
+                    <div key={i} className="flex flex-col items-center gap-1.5">
+                      <div title={d.future || !d.hasTasks ? '' : `${d.pct}%`}
+                        className={`relative h-14 w-full max-w-6 overflow-hidden rounded-full bg-white/[0.07] ${d.isToday ? 'ring-1 ring-teal/70' : ''} ${d.future || !d.hasTasks ? 'border border-dashed border-white/15' : ''}`}>
+                        <span className="bar-grow bar-fill absolute inset-x-0 bottom-0 rounded-full bg-gradient-to-t from-mint to-blue"
+                          style={{ height: `${fill}%`, ['--i' as string]: i }} />
+                      </div>
+                      <span className={`text-[11px] ${d.isToday ? 'font-semibold text-ink' : 'text-ink/55'}`}>{d.label}</span>
                     </div>
-                    <span className={`text-[11px] ${d.isToday ? 'text-ink' : 'text-ink/55'}`}>{d.label}</span>
-                  </div>
-                )
-              })}
+                  )
+                })}
+              </div>
+              <p className="mt-3 text-xs text-ink/60">
+                {cur === null && off !== 0
+                  ? 'Nothing was scheduled this week.'
+                  : (delta !== null || cur !== null) && (
+                    <SlideText dir={nav.dir} text={off === 0
+                      ? (delta !== null ? `${delta > 0 ? '+' : ''}${delta}% vs last week` : `${Math.round(cur!)}% average this week`)
+                      : `${Math.round(cur ?? 0)}% average${delta !== null ? ` · ${delta > 0 ? '+' : ''}${delta}% vs the week before` : ''}`} />
+                  )}
+              </p>
+              <p className="mt-3 flex gap-2.5 border-t border-white/[0.07] pt-3 text-sm leading-relaxed text-ink/75">
+                <Icon name="bulb" className="mt-0.5 size-4 shrink-0 text-lifestyle" />{insightText}
+              </p>
             </div>
-            <p className="mt-3 min-h-[2rem] text-xs text-ink/60">
-              {cur === null && off !== 0
-                ? 'Nothing was scheduled this week.'
-                : (delta !== null || cur !== null) && (
-                  <SlideText dir={nav.dir} text={off === 0
-                    ? (delta !== null ? `${delta > 0 ? '+' : ''}${delta}% vs last week` : `${Math.round(cur!)}% average this week`)
-                    : `${Math.round(cur ?? 0)}% average${delta !== null ? ` · ${delta > 0 ? '+' : ''}${delta}% vs the week before` : ''}`} />
-                )}
-            </p>
-            <p className="mt-4 flex gap-2.5 border-t border-white/10 pt-4 text-sm leading-relaxed text-ink/75">
-              <Icon name="bulb" className="mt-0.5 size-4 shrink-0 text-lifestyle" />{insightText}
-            </p>
           </section>
 
-          <section className="fade-up relative isolate flex min-h-44 flex-col justify-between gap-5 overflow-hidden rounded-2xl border border-white/15 p-5 shadow-xl shadow-black/40 sm:p-6" style={delay(4)}>
-            {wall && wall.kind === 'image'
-              ? <img src={wall.url} alt="" className="absolute inset-0 size-full object-cover" />
-              : !wall && <LiveScene theme={scene.theme} lite />}
-            <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/50 to-black/25" />
-
-            <div className="relative">
-              <div className="mb-3 flex items-baseline justify-between">
-                <h2 className={`${eyebrow} text-ink/80`}>Up next</h2>
-                {upNext.length > 0 && <span className="text-xs tabular-nums text-ink/70">{remaining.length} left today</span>}
+          {notes.length > 0 && (
+            <section aria-labelledby="home-notes" className="note-in">
+              <div className="section-head">
+                <h2 id="home-notes" className="section-title">Quick notes</h2>
+                <span className="text-xs text-ink/60">{notes.length} saved</span>
               </div>
-              {upNext.length > 0 ? (
-                <ul className="space-y-1.5">
-                  {upNext.slice(0, 3).map(t => (
-                    <li key={t.id}>
-                      <button onClick={() => setPinned(t.id)} disabled={!!session} title={session ? 'Stop the timer to switch focus' : 'Make this your focus'}
-                        className="flex w-full items-center gap-3 rounded-xl bg-black/25 px-2.5 py-2 text-left ring-1 ring-white/10 transition-colors enabled:hover:bg-white/10 disabled:cursor-default">
-                        {tile(t, 'size-8')}
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm">{t.text}</span>
-                          <span className="block truncate text-xs text-ink/60">{sub(t)}</span>
-                        </span>
-                        <span className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] ${TONE[status(t)]}`}>{LABEL[status(t)]}</span>
+              <div className="surface rounded-2xl p-2">
+                <ul>
+                  {notes.slice(0, allNotes ? 30 : 3).map(n => (
+                    <li key={n.id} className="note-in flex items-start gap-2 rounded-xl pl-3 hover:bg-white/[0.04]">
+                      <span className="min-w-0 flex-1 py-2.5">
+                        <span className="line-clamp-3 break-words text-sm text-ink/90">{n.text}</span>
+                        <span className="text-[11px] text-ink/50">{ago(n.at)}</span>
+                      </span>
+                      <button onClick={() => saveNotes(notes.filter(x => x.id !== n.id))} aria-label="Delete note"
+                        className="grid size-11 shrink-0 place-items-center rounded-xl text-ink/50 transition-colors hover:bg-red-400/15 hover:text-red-400">
+                        <Icon name="close" className="size-[18px]" />
                       </button>
                     </li>
                   ))}
-                  {upNext.length > 3 && <li className="px-1 pt-0.5 text-xs text-ink/60">+{upNext.length - 3} more on today&rsquo;s list</li>}
                 </ul>
-              ) : (
-                <p className="text-sm leading-relaxed text-ink/80">
-                  {!tasks.length ? 'Nothing planned yet. Use the + button to add a habit or task.'
-                    : remaining.length ? 'Your focus task is the last one left today.'
-                    : 'Everything is done for today. Rest well.'}
-                </p>
-              )}
-            </div>
-
-            <p className="relative max-w-[18rem] text-sm font-medium leading-snug text-ink/90 [text-shadow:0_1px_12px_rgba(0,0,0,0.6)]">&ldquo;{quote}&rdquo;</p>
-          </section>
+                {notes.length > 3 && (
+                  <button onClick={() => setAllNotes(v => !v)} className="rounded-lg px-3 py-2 text-xs text-ink/65 hover:text-teal">
+                    {allNotes ? 'Show fewer' : `Show ${Math.min(notes.length, 30) - 3} more`}
+                  </button>
+                )}
+              </div>
+            </section>
+          )}
         </div>
       </div>
 
+          {selecting && (
+        <div className="sel-actions glass fixed inset-x-3 z-40 flex gap-2 rounded-2xl p-2 lg:left-auto lg:right-8 lg:w-96">
+          {selected!.size === 1 && (
+            <button onClick={editSelected} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-white/[0.08] py-2.5 text-sm font-medium transition-colors hover:bg-white/[0.12]">
+              <Icon name="edit" className="size-4" />Edit
+            </button>
+          )}
+          <button onClick={deleteSelected} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-red-500/15 py-2.5 text-sm font-medium text-red-300 transition-colors hover:bg-red-500/25">
+            <Icon name="trash" className="size-4" />Delete{selected!.size > 1 ? ` ${selected!.size}` : ''}
+          </button>
+        </div>
+      )}
+      {editing && <HabitModal initial={editing} onSubmit={f => onUpdate(editing.id, f)} onClose={() => setEditing(null)} />}
       {modal === 'custom' && (
         <HeroSettingsModal tab={customTab} onTab={setCustomTab} now={now} clock={clockPrefs} ring={ring} pct={Math.round(pct)} done={doneCount} total={tasks.length}
           onClock={setClock} onRing={setRing} onResetClock={resetClock} onResetRing={resetRing} onClose={() => setModal(null)} />

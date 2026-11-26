@@ -127,13 +127,13 @@ export default function Analytics({ state, onNavigate }: Props) {
       </div>
 
       {!a.hasTasks ? (
-        <section className="glass fade-up mt-6 rounded-2xl p-6" style={delay(1)}>
+        <section className="surface fade-up mt-6 rounded-2xl p-6" style={delay(1)}>
           <p className="text-sm text-ink/70">Nothing to analyse yet. Add a habit and check it off, and your progress will show up here.</p>
           <button type="button" onClick={() => onNavigate('Habits')} className="mt-4 rounded-lg border border-white/10 px-3.5 py-2 text-sm transition-colors hover:border-teal/40 hover:text-teal">Go to Habits</button>
         </section>
       ) : (
         <>
-          <section className="glass fade-up mt-6 rounded-2xl p-5 sm:p-6" style={delay(1)}>
+          <section className="surface fade-up mt-6 rounded-2xl p-5 sm:p-6" style={delay(1)}>
             <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
               <h2 className={`${eyebrow} text-ink/70`}>This month</h2>
               <span className="text-xs tabular-nums text-ink/60">{month.label} · day {month.elapsed} of {month.days}</span>
@@ -184,7 +184,7 @@ export default function Analytics({ state, onNavigate }: Props) {
             )}
           </section>
 
-          <section className="glass fade-up mt-6 rounded-2xl p-5 sm:p-6" style={delay(2)}>
+          <section className="surface fade-up mt-6 rounded-2xl p-5 sm:p-6" style={delay(2)}>
             <Sweep run={run} delayMs={0} />
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
               <h2 className={`${eyebrow} text-ink/70`}>Completion trend</h2>
@@ -201,7 +201,7 @@ export default function Analytics({ state, onNavigate }: Props) {
           </section>
 
           <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-            <section className="glass fade-up flex flex-col rounded-2xl p-5 sm:p-6" style={delay(3)}>
+            <section className="surface fade-up flex flex-col rounded-2xl p-5 sm:p-6" style={delay(3)}>
               <Sweep run={run} delayMs={120} />
               <div className="mb-1 flex items-baseline justify-between gap-3">
                 <h2 className={`${eyebrow} text-ink/70`}>Your stats</h2>
@@ -234,7 +234,7 @@ export default function Analytics({ state, onNavigate }: Props) {
               </div>
             </section>
 
-            <section className="glass fade-up flex flex-col rounded-2xl p-5 sm:p-6" style={delay(4)}>
+            <section className="surface fade-up flex flex-col rounded-2xl p-5 sm:p-6" style={delay(4)}>
               <Sweep run={run} delayMs={240} />
               <div className="mb-4 flex items-baseline justify-between gap-3">
                 <h2 className={`${eyebrow} text-ink/70`}>Insights</h2>

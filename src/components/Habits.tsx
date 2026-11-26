@@ -312,7 +312,7 @@ export default function Habits({ state, onAdd, onUpdate, onRemove, onToggle }: P
 
       <div className="mt-6 grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-6">
-          <section className="glass fade-up rounded-2xl pb-2 pt-5" style={delay(1)}>
+          <section className="surface fade-up rounded-2xl pb-2 pt-5" style={delay(1)}>
             <div className="mb-3 flex items-baseline justify-between px-5">
               <h2 className={`${eyebrow} text-ink/70`}>Current habits <span className="ml-2 normal-case tracking-normal text-ink/50">{now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</span></h2>
               <span className="text-xs tabular-nums text-ink/60">{todayDone} / {dueToday.length} completed</span>
@@ -337,7 +337,7 @@ export default function Habits({ state, onAdd, onUpdate, onRemove, onToggle }: P
             )}
           </section>
 
-          <section className="glass fade-up overflow-x-clip rounded-2xl p-5 sm:p-6" style={delay(2)}>
+          <section className="surface fade-up overflow-x-clip rounded-2xl p-5 sm:p-6" style={delay(2)}>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
               <div className="flex min-w-0 items-center gap-3">
                 <h2 className={`${eyebrow} min-w-[6.5rem] overflow-x-clip text-ink/70`}><SlideText dir={nav.dir} text={weekRelative(off)} /></h2>
@@ -424,7 +424,7 @@ export default function Habits({ state, onAdd, onUpdate, onRemove, onToggle }: P
             </div>
           </section>
 
-          <section className="glass fade-up rounded-2xl p-5 sm:p-6" style={delay(3)}>
+          <section className="surface fade-up rounded-2xl p-5 sm:p-6" style={delay(3)}>
             <div className="mb-4 flex items-baseline justify-between">
               <h2 className={`${eyebrow} text-ink/70`}>This month</h2>
               <span className="text-xs text-ink/60">{now.toLocaleDateString('en-US', { month: 'long' })} · {month.length} days</span>
@@ -446,7 +446,7 @@ export default function Habits({ state, onAdd, onUpdate, onRemove, onToggle }: P
             </div>
           </section>
 
-          <section className="glass fade-up rounded-2xl p-5 sm:p-6" style={delay(4)}>
+          <section className="surface fade-up rounded-2xl p-5 sm:p-6" style={delay(4)}>
             <h2 className={`${eyebrow} mb-4 text-ink/70`}>Insights</h2>
             <div className="flex gap-3">
               <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-lifestyle/10 text-lifestyle"><Icon name="bulb" className="size-5" /></span>

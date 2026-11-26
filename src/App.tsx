@@ -232,6 +232,7 @@ export default function App() {
               onToggle={toggle}
               onAdd={add}
               onRemove={remove}
+              onUpdate={update}
               onSetName={setName}
               onNavigate={setTab}
             />

@@ -25,6 +25,8 @@ const PATHS = {
   leaf: 'M6 18C6 9 12 4 20 4c0 8-5 14-14 14z M6 18c3-5 7-8 11-10',
   clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 7v5l3 3',
   edit: 'M4 20h4L19 9a2 2 0 0 0-4-4L4 16z M13 7l4 4',
+  sliders: 'M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 5v4 M9 15v4',
+  trash: 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 11v6 M14 11v6',
   goal: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M12 12h.01',
 } as const
 

@@ -1835,3 +1835,92 @@ html[data-visuals='minimal'] { scroll-behavior: auto; }
 @keyframes ph-pop { from { opacity: 0; transform: scale(0.88); } }
 .ph-viewer { animation: fade-in 0.25s ease both; }
 @media (prefers-reduced-motion: reduce) { .ph-thumb, .ph-viewer { animation: none; } }
+
+
+/* ==========================================================================
+   LAYOUT SYSTEM v2 (kept last on purpose: these rules win over everything above)
+   Three layers, the way Apple uses Liquid Glass:
+     0 · Scene    the wallpaper / live scene. The vibe lives here.
+     1 · Content  .surface: a calm tinted panel with NO backdrop blur (cheap, readable, stops "everything is a glass card").
+     2 · Glass    .glass: only things that float and that you tap: nav bar, sidebar, menus, sheets, the Up next card, pet bubble.
+   ========================================================================== */
+
+/* ── Layer 1: content surfaces ── */
+.surface {
+  position: relative;
+  background: linear-gradient(180deg, rgba(14, 26, 34, 0.74), rgba(8, 16, 22, 0.74));
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 10px 30px -18px rgba(0, 0, 0, 0.6);
+}
+:root[data-theme='obsidian'] .surface { background: linear-gradient(180deg, rgba(8, 12, 16, 0.8), rgba(4, 7, 10, 0.8)); }
+@media (prefers-reduced-transparency: reduce) { .surface { background: rgb(12, 22, 29); } }
+
+/* Section headings sit OUTSIDE the panel, like iOS grouped lists. One look on every page. */
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.6rem; padding: 0 0.25rem; }
+.section-title { font-family: var(--font-display); font-size: 1.05rem; font-weight: 650; letter-spacing: -0.01em; color: var(--color-ink); }
+
+/* ── Home hero: no card on phones. The scene runs edge to edge and melts into the page. ── */
+.home-hero-media { -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent); mask-image: linear-gradient(to bottom, #000 72%, transparent); }
+@media (min-width: 1024px) { .home-hero-media { -webkit-mask-image: none; mask-image: none; } }
+/* the hero's own scene stops animating once it is scrolled away */
+.home-hero[data-offscreen] .home-hero-media *, .home-hero[data-offscreen] .home-hero-media *::before, .home-hero[data-offscreen] .home-hero-media *::after { animation-play-state: paused !important; }
+.home-hero .ring-face { -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* the row that is "Up next" gets a quiet teal edge instead of a second card */
+.today-row { transition: background-color 0.2s ease; }
+.today-row[data-next] { box-shadow: inset 3px 0 0 var(--color-teal); background: rgba(100, 232, 211, 0.04); }
+
+/* ── Layer 2: the phone tab bar is the best glass in the app (it is one element, so it can afford it) ── */
+nav.mnav.glass.fixed {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)), rgba(8, 18, 26, 0.55);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  backdrop-filter: blur(18px) saturate(170%);
+}
+.mnav-item { min-height: 56px; }
+.mnav-item::before { top: 5px; width: 3rem; }
+
+/* ── Phone performance ──
+   1. One GPU layer per card (translateZ on every card) ate phone memory and caused scroll jank. Cards are plain again.
+   2. The parallax layers keep no standing GPU layers on phones (parallax is off there anyway).
+   3. Ticked toggles glow once instead of pulsing forever (a pulse per ticked row added up fast). */
+html[data-device='touch'] .card, html[data-device='touch'] .fade-up, html[data-device='touch'] .surface { transform: none; backface-visibility: visible; }
+html[data-device='touch'] .scene-par { will-change: auto; transition: none; }
+html[data-device='touch'] .switch[aria-checked='true'] .switch-glow { animation: none; }
+html[data-device='touch'] .ambient > i { will-change: auto; }
+
+/* ── Pet, reworked: on phones Mochi peeks up from behind the tab bar instead of covering your cards.
+   Ticking a task makes it pop up and cheer; it sinks back down when idle, and naps lower at night. ── */
+@media (max-width: 1023px) {
+  .pet {
+    left: 1.1rem; right: auto; z-index: 21;
+    bottom: calc(max(0.75rem, env(safe-area-inset-bottom)) + 3.55rem);
+    width: 84px; height: 72px;
+  }
+  .pet-slide { left: 8px; right: auto; bottom: 0; width: 62px; height: 62px; transform: translate3d(0, 13px, 0); transform-origin: 50% 100%; }
+  .pet[data-engaged='true'] .pet-slide { transform: translate3d(0, 2px, 0); }
+  .pet[data-mood='sleep'] .pet-slide { transform: translate3d(0, 24px, 0); }
+  .pet[data-mood='sad'] .pet-slide { transform: translate3d(0, 19px, 0) rotate(-5deg); }
+  .pet-paw { display: none; }
+  .pet-fxlayer { left: 0; right: auto; width: 84px; height: 72px; transform: scaleX(-1); }
+  .pet-zs { right: auto; left: 50px; top: 18px; }
+  .pet-bubble { left: 0; right: auto; transform-origin: bottom left; margin-bottom: 0.25rem; }
+  html[data-fab] .pet { transform: translate3d(0, 40%, 0); opacity: 0; }
+  .pet-back {
+    left: 1rem; right: auto; width: 2.75rem; height: 1.6rem; border-radius: 1rem 1rem 0 0;
+    bottom: calc(max(0.75rem, env(safe-area-inset-bottom)) + 3.55rem);
+  }
+}
+
+/* Safety net: nothing on Home can ever push the page wider than the phone (iOS zooms the whole page out when that happens). */
+.home { overflow-x: clip; }
+.home-hero { overflow-x: clip; }
+
+/* ── Home: select mode (long-press a task) ── */
+.today-row { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.today-row[data-picked] { background: rgba(100, 232, 211, 0.08); }
+.sel-box { transition: background-color 0.15s ease, border-color 0.15s ease; }
+.sel-head, .sel-actions { animation: swap 0.25s var(--ease-out, ease-out) backwards; }
+/* floating Edit / Delete bar: sits right above the tab bar on phones, bottom-right on laptops */
+.sel-actions { bottom: calc(max(0.75rem, env(safe-area-inset-bottom)) + 4.25rem); }
+@media (min-width: 1024px) { .sel-actions { bottom: 2rem; } }
+html[data-selecting] .orb, html[data-selecting] .pet, html[data-selecting] .pet-back { opacity: 0; pointer-events: none; transition: opacity 0.2s ease; }
