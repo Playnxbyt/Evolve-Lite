@@ -116,7 +116,7 @@ export interface SceneSettings {
 export const WALL_LIMITS = { blur: 60, shade: 0.85 }
 export const SOFT_WALL = { blur: 44 }
 /** Blur and darkness the default wallpaper starts with (and what "Default" restores). */
-export const DEFAULT_WALL = { blur: 0, shade: 0.4 }
+export const DEFAULT_WALL = { blur: 10, shade: 0.4 }
 /** The wallpaper every new install starts with. Served from /public so it is not stored in the browser. */
 export const DEFAULT_WALLPAPER: Wallpaper = { url: `${import.meta.env.BASE_URL}wallpapers/evolve-default.mp4`, kind: 'video' }
 const clamp = (v: unknown, min: number, max: number, fallback: number) =>

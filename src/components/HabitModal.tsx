@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { ALL_DAYS, CATS, type CatId, type HabitFields, type Priority, type Task, type WeekDay } from '../lib/core'
 import { Icon } from './Icons'
 import Modal from './Modal'
@@ -18,8 +18,48 @@ interface Props {
   onClose: () => void
 }
 
+type Kind = 'habit' | 'task'
+/** A one-time task is stored as an item that expires at the end of the day it was made. */
+const isOneDay = (t: Task) => t.deletedAt !== null && t.deletedAt - t.createdAt <= 86400000
+const KINDS: { id: Kind; label: string; hint: string; placeholder: string }[] = [
+  { id: 'habit', label: 'Habit', hint: 'Repeats on the days you choose, builds streaks.', placeholder: 'e.g. Morning workout' },
+  { id: 'task', label: 'Task', hint: 'One time, just for today. It will not repeat.', placeholder: 'e.g. Call the bank' },
+]
+
+/** Habit / Task switch. A glass pill glides between the two and squashes a little as it lands (no snapping). */
+function KindSwitch({ value, onChange }: { value: Kind; onChange: (k: Kind) => void }) {
+  const pill = useRef<HTMLSpanElement>(null)
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) { first.current = false; return }
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    pill.current?.animate([{ scale: '1 1' }, { scale: '1.14 0.9', offset: 0.45 }, { scale: '0.98 1.03', offset: 0.75 }, { scale: '1 1' }],
+      { duration: 420, easing: 'ease-out' })
+  }, [value])
+  const idx = KINDS.findIndex(k => k.id === value)
+  const key = (e: KeyboardEvent) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); onChange(KINDS[(idx + 1) % 2].id) }
+  }
+  return (
+    <div role="radiogroup" aria-label="Add as" onKeyDown={key} className="kind-switch relative grid grid-cols-2 rounded-full p-1">
+      <span ref={pill} aria-hidden="true" className="kind-pill" style={{ transform: `translate3d(${idx * 100}%, 0, 0)` }} />
+      {KINDS.map(k => (
+        <button key={k.id} type="button" role="radio" aria-checked={value === k.id} tabIndex={value === k.id ? 0 : -1}
+          onClick={() => onChange(k.id)}
+          className={`relative z-10 rounded-full px-4 py-1.5 text-sm font-medium transition-colors duration-300 ${value === k.id ? 'text-ink' : 'text-ink/55 hover:text-ink/80'}`}>
+          {k.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export default function HabitModal({ initial, oneOff, onSubmit, onClose }: Props) {
-  const noun = oneOff ? 'task' : 'habit'
+  // New items can switch between habit and task; editing keeps what it is.
+  const [kind, setKind] = useState<Kind>(initial ? (isOneDay(initial) ? 'task' : 'habit') : oneOff ? 'task' : 'habit')
+  const isTask = kind === 'task'
+  const noun = kind
+  const meta = KINDS.find(k => k.id === kind)!
   const [time, setTime] = useState(initial?.time ?? '')
   const [text, setText] = useState(initial?.text ?? '')
   const [catId, setCatId] = useState<CatId>(initial?.catId ?? 'health')
@@ -40,7 +80,7 @@ export default function HabitModal({ initial, oneOff, onSubmit, onClose }: Props
       catId,
       priority,
       time: time || undefined,
-      oneOff: oneOff || undefined,
+      oneOff: (!initial && isTask) || undefined,
       duration: Number.isFinite(mins) && mins > 0 ? mins : undefined,
       days: days.length === 7 ? undefined : days,
     })
@@ -49,15 +89,26 @@ export default function HabitModal({ initial, oneOff, onSubmit, onClose }: Props
 
   return (
     <Modal label={initial ? `Edit ${noun}` : `Add ${noun}`} onClose={onClose}>
-      <h2 className="mb-5 text-lg font-semibold">{initial ? `Edit ${noun}` : `New ${noun}`}</h2>
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">
+          {initial ? 'Edit ' : 'New '}
+          <span className="kind-word inline-grid">
+            {KINDS.map(k => <span key={k.id} data-on={k.id === kind || undefined} aria-hidden={k.id !== kind}>{k.id}</span>)}
+          </span>
+        </h2>
+        {!initial && <KindSwitch value={kind} onChange={setKind} />}
+      </div>
+      <p className="kind-hint mb-5 inline-grid text-xs text-muted">
+        {KINDS.map(k => <span key={k.id} data-on={k.id === kind || undefined} aria-hidden={k.id !== kind}>{k.hint}</span>)}
+      </p>
       <form onSubmit={submit} className="space-y-4">
         <input
           autoFocus
           value={text}
           onChange={e => setText(e.target.value)}
           maxLength={80}
-          placeholder="e.g. Morning Workout"
-          aria-label="Habit name"
+          placeholder={meta.placeholder}
+          aria-label={`${noun[0].toUpperCase()}${noun.slice(1)} name`}
           className={field}
         />
 
@@ -121,7 +172,8 @@ export default function HabitModal({ initial, oneOff, onSubmit, onClose }: Props
           <TimePicker id="habit-time" label="Time" optional placeholder="Anytime" value={time} onChange={setTime} />
         </div>
 
-        <div className={oneOff ? 'hidden' : ''}>
+        <div className="kind-collapse" data-open={!isTask || undefined} inert={isTask}>
+        <div className="min-h-0">
           <div className="mb-1.5 flex items-center justify-between">
             <span className="text-xs text-muted">Repeat</span>
             <button
@@ -141,7 +193,7 @@ export default function HabitModal({ initial, oneOff, onSubmit, onClose }: Props
                   key={d}
                   onClick={() => toggleDay(d)}
                   aria-pressed={on}
-                  className={`grid size-9 flex-1 place-items-center rounded-lg border text-xs transition-colors ${
+                  className={`day-chip grid h-10 min-w-0 flex-1 place-items-center rounded-lg border text-xs transition-colors ${
                     on ? 'border-teal/50 bg-teal/10 text-teal' : 'border-white/10 text-muted hover:border-white/25'
                   }`}
                 >
@@ -150,6 +202,7 @@ export default function HabitModal({ initial, oneOff, onSubmit, onClose }: Props
               )
             })}
           </div>
+        </div>
         </div>
 
         <div className="flex justify-end gap-2 pt-1">
@@ -160,7 +213,7 @@ export default function HabitModal({ initial, oneOff, onSubmit, onClose }: Props
             type="submit"
             className="rounded-lg bg-teal px-5 py-2 text-sm font-medium text-bg transition-colors hover:bg-teal/85"
           >
-            {initial ? 'Save changes' : 'Add habit'}
+            {initial ? 'Save changes' : isTask ? 'Add task' : 'Add habit'}
           </button>
         </div>
       </form>

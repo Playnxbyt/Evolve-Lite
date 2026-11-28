@@ -1957,3 +1957,32 @@ html[data-scrolling='true'] .pet, html[data-scrolling='true'] .pet * { animation
 }
 .pet-paw-chip:active { transform: scale(0.92); }
 @media (max-width: 1023px) { .pet-paw-chip { right: auto; left: 6px; bottom: 6px; width: 2.1rem; height: 2.1rem; } }
+
+/* ── Hero text: centred on phones, away from the card's soft edges, with a two-layer shadow so it reads on any wallpaper ── */
+.hero-text { text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 2px 18px rgba(0, 0, 0, 0.45); }
+@media (max-width: 767px) { .hero-text .clk { margin-inline: auto; } }
+
+/* ── Add form: Habit / Task switch ──
+   The pill is liquid glass (it is a control) and glides with a soft overshoot; a small squash plays as it lands (set in JS).
+   Fields below never snap: the Repeat row folds open/closed and the title word + hint crossfade in place. */
+.kind-switch { background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), inset 0 1px 2px rgba(0, 0, 0, 0.35); }
+.kind-pill {
+  position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.07)), rgba(100, 232, 211, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -1px 0 rgba(255, 255, 255, 0.06), 0 0 0 1px rgba(100, 232, 211, 0.35), 0 6px 16px -6px rgba(100, 232, 211, 0.45);
+  -webkit-backdrop-filter: blur(6px) saturate(160%); backdrop-filter: blur(6px) saturate(160%);
+  transition: transform 0.46s cubic-bezier(0.34, 1.32, 0.5, 1);
+  will-change: transform;
+}
+.kind-word > span, .kind-hint > span { grid-area: 1 / 1; transition: opacity 0.28s ease, transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.28s ease; }
+.kind-word > span:not([data-on]), .kind-hint > span:not([data-on]) { opacity: 0; transform: translateY(5px); filter: blur(3px); pointer-events: none; }
+.kind-collapse { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.38s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.25s ease; margin-top: 0 !important; }
+.kind-collapse[data-open] { grid-template-rows: 1fr; opacity: 1; margin-top: 1rem !important; }
+.kind-collapse { grid-template-columns: minmax(0, 1fr); }
+.kind-collapse > .min-h-0 { overflow: hidden; min-width: 0; padding: 2px; margin: -2px; }
+@media (prefers-reduced-motion: reduce) {
+  .kind-pill, .kind-collapse, .kind-word > span, .kind-hint > span { transition: none; }
+}
+
+/* Repeat day chips: 7 must fit one row on a phone; they share the width and keep a 40px+ tap height. */
+button.day-chip { min-width: 0; }

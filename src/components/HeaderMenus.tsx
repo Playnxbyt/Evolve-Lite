@@ -176,6 +176,7 @@ export function ProfileMenu({ name }: { name: string }) {
         : <span className={`grid size-full place-items-center rounded-full bg-panel font-semibold ${text}`}>{initial}</span>}
     </span>
   )
+  const petHidden = () => { try { return localStorage.getItem('evolve.pet.hidden') === '1' } catch { return false } }
   const items: { tab: Tab; label: string; icon: 'profile' | 'evolution' | 'calendar' | 'habits' }[] = [
     { tab: 'Profile', label: 'Profile & settings', icon: 'profile' },
     { tab: 'Evolution', label: 'My evolution', icon: 'evolution' },
@@ -207,6 +208,14 @@ export function ProfileMenu({ name }: { name: string }) {
                 <Icon name={i.icon} className="size-[18px] text-ink/60" />{i.label}
               </button>
             ))}
+            {/* The pet's on/off switch lives here, so a hidden pet leaves nothing floating over the page. */}
+            <button type="button" onClick={() => { setOpen(false); window.dispatchEvent(new Event('evolve:pet')) }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-ink/85 hover:bg-white/[0.06] hover:text-ink">
+              <svg viewBox="0 0 24 24" className="size-[18px] text-ink/60" fill="currentColor" aria-hidden="true">
+                <ellipse cx="6.5" cy="10" rx="2" ry="2.6" /><ellipse cx="10.5" cy="6.2" rx="2" ry="2.6" /><ellipse cx="15.5" cy="6.2" rx="2" ry="2.6" /><ellipse cx="19" cy="10" rx="2" ry="2.6" />
+                <path d="M12 11c-3 0-5.6 2.6-5.6 5.2 0 1.8 1.3 2.8 3 2.8 1.1 0 1.8-.6 2.6-.6s1.5.6 2.6.6c1.7 0 3-1 3-2.8C17.6 13.6 15 11 12 11z" />
+              </svg>
+              {petHidden() ? 'Show pet' : 'Hide pet'}
+            </button>
           </div>
         </Popover>
       )}

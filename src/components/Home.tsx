@@ -7,6 +7,7 @@ import { Icon } from './Icons'
 import { LiveClock } from './DigitalClock'
 import { RingArc, RingValue } from './RingProgress'
 import { isTouchDevice } from '../lib/device'
+import { DEFAULT_WALL } from '../lib/wallpaper'
 import { useShell } from '../lib/shell'
 import HeroSettingsModal, { type CustomTab } from './HeroSettingsModal'
 import LiveScene from './LiveScene'
@@ -23,6 +24,8 @@ import type { Tab } from './Sidebar'
 interface Props {
   state: AppState
   wall: Wallpaper | null
+  /** The app wallpaper (same one behind every page). The hero shows it too; null = use the live scene. */
+  heroMedia: Wallpaper | null
   scene: SceneSettings
   onSetScene: (patch: Partial<SceneSettings>) => void
   onSetWallFile: (f: File) => Promise<string | null>
@@ -62,7 +65,7 @@ const write = (key: string, v: unknown) => {
 }
 const eyebrow = 'text-[11px] font-medium uppercase tracking-[0.18em]'
 
-export default function Home({ state, wall, scene, onSetScene, onSetWallFile, onClearWall, onToggle, onRemove, onUpdate, onSetName, onNavigate }: Props) {
+export default function Home({ state, wall, heroMedia, scene, onSetScene, onSetWallFile, onClearWall, onToggle, onRemove, onUpdate, onSetName, onNavigate }: Props) {
   const [now, setNow] = useState(() => new Date())
   const { clock: clockPrefs, ring, setClock, setRing, resetClock, resetRing } = useHeroPrefs()
   const [stored, setStored] = useState<Session | null>(() => read<Session | null>(FOCUS_KEY, null))
@@ -179,11 +182,21 @@ export default function Home({ state, wall, scene, onSetScene, onSetWallFile, on
     if (!focusTask) { window.dispatchEvent(new CustomEvent(QUICK_EVENT, { detail: 'habit' })); return }
     focusOn(focusTask)
   }
-  const addTask = () => window.dispatchEvent(new CustomEvent(QUICK_EVENT, { detail: 'task' }))
+  // Opens the add form as a habit (the core of the app); the Habit / Task switch at the top changes it.
+  const addTask = () => window.dispatchEvent(new CustomEvent(QUICK_EVENT, { detail: 'habit' }))
 
   // The hero's own scene / video only runs while the hero is on screen (big saving on phones once you scroll to your list).
   const [offscreen, setOffscreen] = useState(false)
   const heroVideo = useRef<HTMLVideoElement>(null)
+  // Same file as the page backdrop (phones get the smaller -mobile.mp4, like the backdrop does).
+  const heroUrl = heroMedia?.url ?? ''
+  const pickSrc = (u: string) => isTouchDevice() && /\.mp4$/.test(u) && !u.startsWith('blob:') ? u.replace(/\.mp4$/, '-mobile.mp4') : u
+  const [heroSrc, setHeroSrc] = useState(() => pickSrc(heroUrl))
+  useEffect(() => { setHeroSrc(pickSrc(heroUrl)) }, [heroUrl])
+  // The card stays crisp up to the default blur (only the page around it is blurred, so the card stands out).
+  // Past that it gets a light share (a third of the extra, max 8px), so pushing the slider visibly softens it too.
+  const heroBlur = Math.min(8, Math.round(Math.max(0, scene.blur - DEFAULT_WALL.blur) / 3))
+  const heroFilter = heroBlur > 0 ? { filter: `blur(${heroBlur}px)` } : undefined
   useEffect(() => {
     const el = heroRef.current
     if (!el || typeof IntersectionObserver === 'undefined') return
@@ -195,7 +208,7 @@ export default function Home({ state, wall, scene, onSetScene, onSetWallFile, on
     const v = heroVideo.current
     if (!v) return
     if (offscreen) v.pause(); else v.play().catch(() => { /* autoplay may need a gesture */ })
-  }, [offscreen, wall])
+  }, [offscreen, heroMedia])
   const left = session ? Math.max(0, session.endsAt - now.getTime()) : 0
   // The global quick-action button asks for focus (from any page) and adds notes; Home just reacts.
   const startRef = useRef(startFocus)
@@ -398,25 +411,27 @@ export default function Home({ state, wall, scene, onSetScene, onSetWallFile, on
       <section ref={heroRef} onPointerMove={nudge} onPointerLeave={settle} data-offscreen={offscreen || undefined}
         className="home-hero relative isolate -mt-6 lg:mt-0 lg:overflow-hidden lg:rounded-3xl lg:border lg:border-white/10">
         <div aria-hidden="true" className="home-hero-media absolute inset-0 -z-10 overflow-hidden">
-          {wall ? (
-            wall.kind === 'video'
-              ? <video ref={heroVideo} src={wall.url} autoPlay muted loop playsInline className="absolute inset-0 size-full object-cover" preload={minimal ? 'metadata' : 'auto'} />
-              : <img src={wall.url} alt="" className="wall-zoom absolute inset-0 size-full object-cover" />
+          {heroMedia ? (
+            heroMedia.kind === 'video'
+              ? <video ref={heroVideo} key={heroSrc} src={heroSrc} autoPlay muted loop playsInline disablePictureInPicture
+                  onError={() => { if (heroSrc !== heroMedia.url) setHeroSrc(heroMedia.url) }}
+                  className="absolute inset-0 size-full scale-105 object-cover" style={heroFilter} preload={minimal ? 'metadata' : 'auto'} />
+              : <img src={heroMedia.url} alt="" className="wall-zoom absolute inset-0 size-full object-cover" style={heroFilter} />
           ) : <LiveScene theme={scene.theme} hero />}
           <div className="absolute inset-0" style={{ backgroundColor: `rgba(3, 9, 14, ${scene.dim})` }} />
           <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/20" />
         </div>
 
         <div className="relative px-4 pb-8 pt-6 sm:px-8 lg:pb-8 lg:pt-8">
-          <TopBar name={state.name} actions={customizeMenu}>
-            <div className="[text-shadow:0_1px_14px_rgba(0,0,0,0.55)]">
+          <TopBar name={state.name} actions={customizeMenu} center>
+            <div className="hero-text">
               {clockPrefs.date && <p className="mb-1 text-sm text-ink/70">{date}</p>}
               <LiveClock prefs={clockPrefs} />
               <p className="mt-3 text-xl font-semibold">
                 Good {hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'},{' '}
                 <button onClick={askName} title="Change name" className="hover:text-teal">{state.name || 'there'}</button>
               </p>
-              <p className="mt-1 max-w-xs text-sm text-ink/70">{quote}</p>
+              <p className="mx-auto mt-1 max-w-xs text-sm text-ink/75 md:mx-0">{quote}</p>
             </div>
           </TopBar>
 
@@ -516,7 +531,7 @@ export default function Home({ state, wall, scene, onSetScene, onSetWallFile, on
               <h2 id="home-today" className="section-title">Today</h2>
               <span className="flex items-center gap-3">
                 <span className="text-xs tabular-nums text-ink/60">{doneCount} of {tasks.length} done</span>
-                <button onClick={addTask} aria-label="Add a task" className="grid size-8 place-items-center rounded-full bg-white/[0.08] text-ink/80 transition-colors hover:bg-teal/20 hover:text-teal">
+                <button onClick={addTask} aria-label="Add a habit or task" className="grid size-8 place-items-center rounded-full bg-white/[0.08] text-ink/80 transition-colors hover:bg-teal/20 hover:text-teal">
                   <Icon name="plus" className="size-4" />
                 </button>
               </span>
@@ -526,7 +541,7 @@ export default function Home({ state, wall, scene, onSetScene, onSetWallFile, on
             {sorted.length === 0 ? (
               <div className="px-4 py-6 text-center">
                 <p className="text-sm text-ink/65">Nothing scheduled today.</p>
-                <button onClick={addTask} className={`${btn} mt-3`}>Add your first task</button>
+                <button onClick={addTask} className={`${btn} mt-3`}>Add your first habit</button>
               </div>
             ) : (
               <ul className="divide-y divide-white/[0.07]">
@@ -684,10 +699,9 @@ export default function Home({ state, wall, scene, onSetScene, onSetWallFile, on
           onClock={setClock} onRing={setRing} onResetClock={resetClock} onResetRing={resetRing} onClose={() => setModal(null)} />
       )}
       {modal === 'wall' && (
-        <WallpaperModal theme={scene.theme} dim={scene.dim} blur={scene.blur} shade={scene.shade} custom={wall?.kind ?? null}
-          onTheme={id => { onSetScene({ theme: id }); if (wall) onClearWall() }} onDim={v => onSetScene({ dim: v })}
-          onBlur={v => onSetScene({ blur: v })} onShade={v => onSetScene({ shade: v })} onPreset={onSetScene}
-          onFile={onSetWallFile} onClear={onClearWall} onClose={() => setModal(null)} />
+        <WallpaperModal current={scene.live ? 'live' : scene.bg === 'custom' && wall ? 'custom' : scene.bg === 'evolve' ? 'evolve' : 'default'}
+          theme={scene.theme} dim={scene.dim} blur={scene.blur} shade={scene.shade} custom={wall?.kind ?? null}
+          onScene={onSetScene} onFile={onSetWallFile} onClear={onClearWall} onClose={() => setModal(null)} />
       )}
     </div>
   )

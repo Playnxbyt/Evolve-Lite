@@ -161,21 +161,9 @@ export default function Pet() {
     act('happy', 2200, pick(['Hehe, that tickles!', 'Purr purr...', 'I love you too!', 'Back to it, you can do this!']))
   }
   const hide = () => { setHidden(true); writeHidden(true); closeBubble() }
-  const show = () => { setHidden(false); writeHidden(false) }
 
-  // Hidden: a small paw button sits in the pet's own fixed box (same spot, same positioning as the cat), so it stays put while you scroll.
-  if (hidden) {
-    return (
-      <div className="pet" data-hidden="true">
-        <button aria-label="Bring back your pet" title="Bring back your pet" onClick={show} className="pet-paw-chip">
-          <svg viewBox="0 0 24 24" className="size-[18px]" fill="currentColor" aria-hidden="true">
-            <ellipse cx="6.5" cy="10" rx="2" ry="2.6" /><ellipse cx="10.5" cy="6.2" rx="2" ry="2.6" /><ellipse cx="15.5" cy="6.2" rx="2" ry="2.6" /><ellipse cx="19" cy="10" rx="2" ry="2.6" />
-            <path d="M12 11c-3 0-5.6 2.6-5.6 5.2 0 1.8 1.3 2.8 3 2.8 1.1 0 1.8-.6 2.6-.6s1.5.6 2.6.6c1.7 0 3-1 3-2.8C17.6 13.6 15 11 12 11z" />
-          </svg>
-        </button>
-      </div>
-    )
-  }
+  // Hidden = gone. Bring it back from the avatar menu (top right), so nothing floats over the page.
+  if (hidden) return null
 
   const sleeping = mood === 'sleep'
   const engaged = !sleeping && (bubble !== null || burst !== null || near)
@@ -188,7 +176,7 @@ export default function Pet() {
         <div key={bubble} role="status" aria-live="polite" onClick={closeBubble} title="Tap to dismiss"
           className="pet-bubble glass absolute bottom-full right-3 mb-1 w-max max-w-[15rem] rounded-2xl px-3.5 py-2.5 text-sm leading-snug">
           {bubble}
-          <button onClick={e => { e.stopPropagation(); hide() }} className="mt-1.5 block text-[11px] text-ink/55 transition-colors hover:text-teal">Hide pet</button>
+          <button onClick={e => { e.stopPropagation(); hide() }} className="mt-1.5 block text-[11px] text-ink/55 transition-colors hover:text-teal">Hide pet (bring back from your avatar menu)</button>
         </div>
       )}
 

@@ -225,6 +225,7 @@ export default function App() {
             <Home
               state={state}
               wall={wall}
+              heroMedia={appMedia}
               scene={scene}
               onSetScene={setScene}
               onSetWallFile={setFile}
