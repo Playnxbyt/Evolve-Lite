@@ -31,6 +31,10 @@ export default function Pet() {
   const burstTimer = useRef(0)
   const tipN = useRef(0)
   const prevDone = useRef<number | null>(null)
+  // A running focus session (set by Home). While focusing the pet stays quiet and dims a little.
+  const [focusEnds, setFocusEnds] = useState<number>(() => {
+    try { const s = JSON.parse(localStorage.getItem('evolveFocus') ?? 'null'); return s?.endsAt ?? 0 } catch { return 0 }
+  })
 
   const state = shell?.state
   const tasks = state ? tasksOn(state, now) : []
@@ -45,14 +49,17 @@ export default function Pet() {
   const days = state ? streak(state, now) : 0
 
   // always-fresh copy for timers, so they never read stale values
-  const live = useRef({ name, hour, total, left, pct, next: next?.text ?? '', days })
-  live.current = { name, hour, total, left, pct, next: next?.text ?? '', days }
+  const focusing = focusEnds > now.getTime()
+  const live = useRef({ name, hour, total, left, pct, next: next?.text ?? '', days, focusing })
+  live.current = { name, hour, total, left, pct, next: next?.text ?? '', days, focusing }
 
+  const bubbleOpen = useRef(false)
   const say = useCallback((text: string, ms = 6500) => {
-    setBubble(text)
+    setBubble(text); bubbleOpen.current = true
     window.clearTimeout(bubbleTimer.current)
-    bubbleTimer.current = window.setTimeout(() => setBubble(null), ms)
+    bubbleTimer.current = window.setTimeout(() => { setBubble(null); bubbleOpen.current = false }, ms)
   }, [])
+  const closeBubble = () => { window.clearTimeout(bubbleTimer.current); setBubble(null); bubbleOpen.current = false }
 
   const act = useCallback((mood: Mood, ms: number, text?: string) => {
     setBurst(mood)
@@ -62,7 +69,7 @@ export default function Pet() {
     if (text) say(text, Math.max(ms + 2500, 5000))
   }, [say])
 
-  const mood: Mood = burst ?? (hour >= 23 || hour < 5 ? 'sleep' : total > 0 && pct === 100 ? 'happy' : total > 0 && pct === 0 && hour >= 17 ? 'sad' : 'idle')
+  const mood: Mood = burst ?? (hour >= 23 || hour < 5 ? 'sleep' : total > 0 && pct === 100 ? 'happy' : total > 0 && pct === 0 && hour >= 19 ? 'sad' : 'idle')
 
   // clock tick
   useEffect(() => {
@@ -84,7 +91,7 @@ export default function Pet() {
   useEffect(() => {
     const id = window.setInterval(() => {
       const l = live.current
-      if (l.hour >= 23 || l.hour < 5) return
+      if (l.hour >= 23 || l.hour < 5 || l.focusing || document.hidden || bubbleOpen.current) return
       const tips: string[] = []
       if (l.total === 0) tips.push('Nothing planned yet. Add a habit and I will cheer you on!')
       else if (l.left === 0) tips.push('Everything is done today. I am so proud of you!')
@@ -95,7 +102,7 @@ export default function Pet() {
         if (l.days > 1) tips.push(`${l.days}-day streak. Do not break it!`)
       }
       say(tips[tipN.current++ % tips.length], 6000)
-    }, 80000)
+    }, 180000)
     return () => window.clearInterval(id)
   }, [say])
 
@@ -127,6 +134,17 @@ export default function Pet() {
     return () => { window.removeEventListener('pointermove', move); cancelAnimationFrame(raf) }
   }, [hidden])
 
+  // Home tells us when a focus session starts or stops
+  useEffect(() => {
+    const on = (e: Event) => {
+      const ends = Number((e as CustomEvent).detail) || 0
+      setFocusEnds(ends)
+      if (ends) say('Focus mode. I will stay quiet. You have got this!', 4000)
+    }
+    window.addEventListener('evolve:focus', on)
+    return () => window.removeEventListener('evolve:focus', on)
+  }, [say])
+
   // the command palette can hide / show the pet
   useEffect(() => {
     const toggle = () => setHidden(h => { writeHidden(!h); return !h })
@@ -142,18 +160,20 @@ export default function Pet() {
     if (mood === 'sleep') { setFx(n => n + 1); say('Zzz... five more minutes. You should sleep too!'); return }
     act('happy', 2200, pick(['Hehe, that tickles!', 'Purr purr...', 'I love you too!', 'Back to it, you can do this!']))
   }
-  const hide = () => { setHidden(true); writeHidden(true); setBubble(null) }
+  const hide = () => { setHidden(true); writeHidden(true); closeBubble() }
   const show = () => { setHidden(false); writeHidden(false) }
 
+  // Hidden: a small paw button sits in the pet's own fixed box (same spot, same positioning as the cat), so it stays put while you scroll.
   if (hidden) {
     return (
-      <button aria-label="Bring back your pet" onClick={show}
-        className="pet-back glass fixed right-0 z-30 grid h-11 w-9 place-items-center rounded-l-2xl text-teal">
-        <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden="true">
-          <ellipse cx="6.5" cy="10" rx="2" ry="2.6" /><ellipse cx="10.5" cy="6.2" rx="2" ry="2.6" /><ellipse cx="15.5" cy="6.2" rx="2" ry="2.6" /><ellipse cx="19" cy="10" rx="2" ry="2.6" />
-          <path d="M12 11c-3 0-5.6 2.6-5.6 5.2 0 1.8 1.3 2.8 3 2.8 1.1 0 1.8-.6 2.6-.6s1.5.6 2.6.6c1.7 0 3-1 3-2.8C17.6 13.6 15 11 12 11z" />
-        </svg>
-      </button>
+      <div className="pet" data-hidden="true">
+        <button aria-label="Bring back your pet" title="Bring back your pet" onClick={show} className="pet-paw-chip">
+          <svg viewBox="0 0 24 24" className="size-[18px]" fill="currentColor" aria-hidden="true">
+            <ellipse cx="6.5" cy="10" rx="2" ry="2.6" /><ellipse cx="10.5" cy="6.2" rx="2" ry="2.6" /><ellipse cx="15.5" cy="6.2" rx="2" ry="2.6" /><ellipse cx="19" cy="10" rx="2" ry="2.6" />
+            <path d="M12 11c-3 0-5.6 2.6-5.6 5.2 0 1.8 1.3 2.8 3 2.8 1.1 0 1.8-.6 2.6-.6s1.5.6 2.6.6c1.7 0 3-1 3-2.8C17.6 13.6 15 11 12 11z" />
+          </svg>
+        </button>
+      </div>
     )
   }
 
@@ -163,12 +183,12 @@ export default function Pet() {
   const dark = '#0b1a22'
 
   return (
-    <div data-mood={mood} data-engaged={engaged} className="pet">
+    <div data-mood={mood} data-engaged={engaged} data-focus={focusing && !burst} className="pet">
       {bubble && (
-        <div key={bubble} role="status" aria-live="polite"
+        <div key={bubble} role="status" aria-live="polite" onClick={closeBubble} title="Tap to dismiss"
           className="pet-bubble glass absolute bottom-full right-3 mb-1 w-max max-w-[15rem] rounded-2xl px-3.5 py-2.5 text-sm leading-snug">
           {bubble}
-          <button onClick={hide} className="mt-1.5 block text-[11px] text-ink/55 transition-colors hover:text-teal">Hide pet</button>
+          <button onClick={e => { e.stopPropagation(); hide() }} className="mt-1.5 block text-[11px] text-ink/55 transition-colors hover:text-teal">Hide pet</button>
         </div>
       )}
 
@@ -184,8 +204,8 @@ export default function Pet() {
       {/* the clip box is glued to the screen edge: whatever sticks out past it is the "wall" the cat hides behind */}
       <div className="pet-clip">
         <div className="pet-slide">
-          <button ref={box} onClick={poke} onPointerEnter={() => setNear(true)} onPointerLeave={() => setNear(false)}
-            onFocus={() => setNear(true)} onBlur={() => setNear(false)}
+          <button ref={box} onClick={poke} onPointerEnter={e => { if (e.pointerType === 'mouse') setNear(true) }} onPointerLeave={() => setNear(false)}
+            onFocus={e => { if (e.currentTarget.matches(':focus-visible')) setNear(true) }} onBlur={() => setNear(false)}
             aria-label="Pet your companion" className="pet-btn block">
           <div className="pet-jump">
             <svg viewBox="0 0 120 120" className="pet-svg" role="img" aria-hidden="true">
@@ -215,7 +235,7 @@ export default function Pet() {
                         <g className="pet-pupil"><circle cx="1.600" cy="-2.400" r="2.200" fill="#fff" /><circle cx="-1.800" cy="2" r="1" fill="#fff" opacity="0.8" /></g>
                       </g>
                     ))}
-                    {mood === 'sad' && <g stroke={dark} strokeWidth="2" strokeLinecap="round"><path d="M36 56L51 60" /><path d="M84 56L69 60" /></g>}
+                    {mood === 'sad' && <g stroke={dark} strokeWidth="2" strokeLinecap="round"><path d="M37 58Q43 57 50 53" /><path d="M83 58Q77 57 70 53" /></g>}
                   </g>
                 )}
                 <ellipse cx="32" cy="78" rx="6.500" ry="3.800" fill="#ff9fb8" opacity="0.55" /><ellipse cx="88" cy="78" rx="6.500" ry="3.800" fill="#ff9fb8" opacity="0.55" />

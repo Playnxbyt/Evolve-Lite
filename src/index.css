@@ -1860,7 +1860,14 @@ html[data-visuals='minimal'] { scroll-behavior: auto; }
 .section-title { font-family: var(--font-display); font-size: 1.05rem; font-weight: 650; letter-spacing: -0.01em; color: var(--color-ink); }
 
 /* ── Home hero: no card on phones. The scene runs edge to edge and melts into the page. ── */
-.home-hero-media { -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent); mask-image: linear-gradient(to bottom, #000 72%, transparent); }
+/* Phones: the scene fades out on the left, right and bottom, so it melts into the wallpaper instead of ending in a hard line.
+   Two gradients are intersected: sides × bottom. */
+.home-hero-media {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 34px, #000 calc(100% - 34px), transparent), linear-gradient(to bottom, #000 68%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to right, transparent, #000 34px, #000 calc(100% - 34px), transparent), linear-gradient(to bottom, #000 68%, transparent);
+  mask-composite: intersect;
+}
 @media (min-width: 1024px) { .home-hero-media { -webkit-mask-image: none; mask-image: none; } }
 /* the hero's own scene stops animating once it is scrolled away */
 .home-hero[data-offscreen] .home-hero-media *, .home-hero[data-offscreen] .home-hero-media *::before, .home-hero[data-offscreen] .home-hero-media *::after { animation-play-state: paused !important; }
@@ -1911,7 +1918,7 @@ html[data-device='touch'] .ambient > i { will-change: auto; }
   }
 }
 
-/* Safety net: nothing on Home can ever push the page wider than the phone (iOS zooms the whole page out when that happens). */
+/* Safety net: nothing on Home can push the page wider than the phone (iOS zooms the whole page out when that happens). */
 .home { overflow-x: clip; }
 .home-hero { overflow-x: clip; }
 
@@ -1924,3 +1931,29 @@ html[data-device='touch'] .ambient > i { will-change: auto; }
 .sel-actions { bottom: calc(max(0.75rem, env(safe-area-inset-bottom)) + 4.25rem); }
 @media (min-width: 1024px) { .sel-actions { bottom: 2rem; } }
 html[data-selecting] .orb, html[data-selecting] .pet, html[data-selecting] .pet-back { opacity: 0; pointer-events: none; transition: opacity 0.2s ease; }
+
+/* ── Pet on phones: cheap to run ──
+   Inner SVG parts (tail, ears, body) are repainted on the main thread every frame when animated, so on phones they stay still.
+   The breathing moves to the button around the SVG instead (a compositor-only transform, ~free). Blinking stays.
+   Everything pauses while you scroll. */
+@keyframes pet-breathe-h { 50% { transform: translate3d(0, -1.5px, 0) scale(1.012, 0.988); } }
+html[data-device='touch'] .pet-body, html[data-device='touch'] .pet-ear, html[data-device='touch'] .pet-tail { animation: none; }
+html[data-device='touch'] .pet-btn { transform-origin: 50% 100%; animation: pet-breathe-h 4.2s ease-in-out infinite; }
+html[data-device='touch'] .pet[data-mood='sleep'] .pet-btn { animation-duration: 6.5s; }
+html[data-device='touch'] .pet[data-mood='cheer'] .pet-tail { animation: pet-wag 0.3s ease-in-out 6; }
+html[data-scrolling='true'] .pet, html[data-scrolling='true'] .pet * { animation-play-state: paused !important; }
+.pet[data-focus='true'] .pet-slide { opacity: 0.55; }
+.pet-bubble { cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .pet-btn { animation: none !important; } }
+
+/* ── Pet hidden: paw button inside the pet's own fixed box. Solid (no blur): blurred fixed elements jump on iOS while scrolling. ── */
+.pet[data-hidden] { pointer-events: none; }
+.pet-paw-chip {
+  position: absolute; right: 10px; bottom: 10px; width: 2.25rem; height: 2.25rem;
+  display: grid; place-items: center; border-radius: 999px; pointer-events: auto;
+  color: var(--color-teal); background: rgba(12, 24, 32, 0.94); border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.6); -webkit-tap-highlight-color: transparent;
+  transition: transform 0.2s ease;
+}
+.pet-paw-chip:active { transform: scale(0.92); }
+@media (max-width: 1023px) { .pet-paw-chip { right: auto; left: 6px; bottom: 6px; width: 2.1rem; height: 2.1rem; } }

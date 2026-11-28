@@ -99,7 +99,10 @@ export default function Home({ state, wall, scene, onSetScene, onSetWallFile, on
   const [notes, setNotes] = useState<Note[]>(() => read<Note[]>(NOTES_KEY, []))
   const session = stored && tasks.some(t => t.id === stored.taskId) ? stored : null
   const finished = useRef(false)
-  const saveSession = (s: Session | null) => { setStored(s); write(FOCUS_KEY, s) }
+  const saveSession = (s: Session | null) => {
+    setStored(s); write(FOCUS_KEY, s)
+    window.dispatchEvent(new CustomEvent('evolve:focus', { detail: s ? s.endsAt : 0 })) // the pet goes quiet while you focus
+  }
   const saveNotes = (n: Note[]) => { setNotes(n); write(NOTES_KEY, n) }
 
   // The wallpaper pill opens a small menu; it closes on an outside press or Escape.
@@ -393,7 +396,7 @@ export default function Home({ state, wall, scene, onSetScene, onSetWallFile, on
     <div className="home">
       {/* ── Hero: clock, greeting and the progress dial sit straight on the scene (no card around them) ── */}
       <section ref={heroRef} onPointerMove={nudge} onPointerLeave={settle} data-offscreen={offscreen || undefined}
-        className="home-hero relative isolate -mx-5 -mt-6 lg:mx-0 lg:mt-0 lg:overflow-hidden lg:rounded-3xl lg:border lg:border-white/10">
+        className="home-hero relative isolate -mt-6 lg:mt-0 lg:overflow-hidden lg:rounded-3xl lg:border lg:border-white/10">
         <div aria-hidden="true" className="home-hero-media absolute inset-0 -z-10 overflow-hidden">
           {wall ? (
             wall.kind === 'video'
@@ -404,7 +407,7 @@ export default function Home({ state, wall, scene, onSetScene, onSetWallFile, on
           <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/20" />
         </div>
 
-        <div className="relative px-5 pb-8 pt-6 sm:px-8 lg:pb-8 lg:pt-8">
+        <div className="relative px-4 pb-8 pt-6 sm:px-8 lg:pb-8 lg:pt-8">
           <TopBar name={state.name} actions={customizeMenu}>
             <div className="[text-shadow:0_1px_14px_rgba(0,0,0,0.55)]">
               {clockPrefs.date && <p className="mb-1 text-sm text-ink/70">{date}</p>}
