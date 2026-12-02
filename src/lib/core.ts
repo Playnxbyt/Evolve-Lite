@@ -126,6 +126,8 @@ export interface HabitFields {
   days?: WeekDay[]
   time?: string
   oneOff?: boolean
+  /** First day the habit is tracked (or the day a task is for). Any time on that day; defaults to today. */
+  startsOn?: number
 }
 
 export const ALL_DAYS: WeekDay[] = [0, 1, 2, 3, 4, 5, 6]

@@ -159,16 +159,27 @@ export default function App() {
       }
     })
 
-  const add = ({ oneOff, ...fields }: HabitFields) =>
+  const add = ({ oneOff, startsOn, ...fields }: HabitFields) =>
     setState(s => ({
       ...s,
-      tasks: [...s.tasks, { id: crypto.randomUUID(), createdAt: startOfDay(new Date()), deletedAt: oneOff ? new Date().setHours(24, 0, 0, 0) : null, ...fields }],
+      tasks: [...s.tasks, { id: crypto.randomUUID(), createdAt: startOfDay(new Date(startsOn ?? Date.now())), deletedAt: oneOff ? new Date(startsOn ?? Date.now()).setHours(24, 0, 0, 0) : null, ...fields }],
     }))
 
-  const update = (id: string, fields: HabitFields) =>
+  // Editing can move the start day of something that has not started yet; a one-day task moves its end with it.
+  const update = (id: string, { startsOn, oneOff: _o, ...fields }: HabitFields) =>
     setState(s => ({
       ...s,
-      tasks: s.tasks.map(t => (t.id === id ? { ...t, ...fields } : t)),
+      tasks: s.tasks.map(t => {
+        if (t.id !== id) return t
+        const next = { ...t, ...fields }
+        if (startsOn !== undefined) {
+          const start = startOfDay(new Date(startsOn))
+          const oneDay = t.deletedAt !== null && t.deletedAt - t.createdAt <= 86400000
+          next.createdAt = start
+          if (oneDay) next.deletedAt = new Date(start).setHours(24, 0, 0, 0)
+        }
+        return next
+      }),
     }))
 
   const remove = (id: string) =>

@@ -3,6 +3,8 @@ import { ALL_DAYS, CATS, type CatId, type HabitFields, type Priority, type Task,
 import { Icon } from './Icons'
 import Modal from './Modal'
 import TimePicker from './TimePicker'
+import DatePicker from './DatePicker'
+import { startOfDay } from '../lib/core'
 
 const field = 'w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm placeholder:text-muted/60 focus:border-teal/50'
 
@@ -17,6 +19,10 @@ interface Props {
   onSubmit: (fields: HabitFields) => void
   onClose: () => void
 }
+
+const pad2 = (n: number) => String(n).padStart(2, '0')
+const isoOf = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}` }
+const isoToTime = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).getTime() }
 
 type Kind = 'habit' | 'task'
 /** A one-time task is stored as an item that expires at the end of the day it was made. */
@@ -66,6 +72,10 @@ export default function HabitModal({ initial, oneOff, onSubmit, onClose }: Props
   const [duration, setDuration] = useState(initial?.duration ? String(initial.duration) : '')
   const [days, setDays] = useState<WeekDay[]>(initial?.days ?? ALL_DAYS)
   const [priority, setPriority] = useState<Priority>(initial?.priority ?? 'medium')
+  // Start day: new items pick any day from today on; an existing one can only move while it has not started yet.
+  const todayStart = startOfDay(new Date())
+  const canPickDate = !initial || initial.createdAt > todayStart
+  const [startIso, setStartIso] = useState(() => isoOf(initial ? Math.max(initial.createdAt, todayStart) : todayStart))
 
   const toggleDay = (d: WeekDay) =>
     setDays(cur => (cur.includes(d) ? cur.filter(x => x !== d) : [...cur, d].sort() as WeekDay[]))
@@ -81,6 +91,7 @@ export default function HabitModal({ initial, oneOff, onSubmit, onClose }: Props
       priority,
       time: time || undefined,
       oneOff: (!initial && isTask) || undefined,
+      startsOn: canPickDate && startIso ? isoToTime(startIso) : undefined,
       duration: Number.isFinite(mins) && mins > 0 ? mins : undefined,
       days: days.length === 7 ? undefined : days,
     })
@@ -167,10 +178,30 @@ export default function HabitModal({ initial, oneOff, onSubmit, onClose }: Props
           </div>
         </div>
 
-        <div>
-          <label htmlFor="habit-time" className="mb-1.5 block text-xs text-muted">Time (optional)</label>
-          <TimePicker id="habit-time" label="Time" optional placeholder="Anytime" value={time} onChange={setTime} />
+        <div className={`grid gap-3 ${canPickDate ? 'grid-cols-2' : ''}`}>
+          <div className="min-w-0">
+            <label htmlFor="habit-time" className="mb-1.5 block text-xs text-muted">Time (optional)</label>
+            <TimePicker id="habit-time" label="Time" optional placeholder="Anytime" value={time} onChange={setTime} />
+          </div>
+          {canPickDate && (
+            <div className="min-w-0">
+              <label htmlFor="habit-start" className="mb-1.5 block text-xs text-muted">
+                <span className="kind-word inline-grid">
+                  <span data-on={!isTask || undefined} aria-hidden={isTask}>Start tracking on</span>
+                  <span data-on={isTask || undefined} aria-hidden={!isTask}>Do it on</span>
+                </span>
+              </label>
+              <DatePicker variant="field" id="habit-start" label={isTask ? 'Task date' : 'Start date'} value={startIso}
+                onChange={d => setStartIso(d || isoOf(todayStart))} min={isoOf(todayStart)}
+                max={isoOf(new Date().setFullYear(new Date().getFullYear() + 2))} clearable={false} />
+            </div>
+          )}
         </div>
+        {canPickDate && startIso !== isoOf(todayStart) && (
+          <p className="-mt-2 text-xs text-teal/90">
+            {isTask ? 'Shows up on ' : 'Tracking starts '}{new Date(isoToTime(startIso)).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })}.{!isTask && ' It will not count against you before then.'}
+          </p>
+        )}
 
         <div className="kind-collapse" data-open={!isTask || undefined} inert={isTask}>
         <div className="min-h-0">

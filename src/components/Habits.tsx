@@ -88,8 +88,8 @@ function HabitRow({ h, open, ready, monthLead, onToggle, onOpen, onEdit, onRemov
     <li style={{ '--c': c.color } as CSSProperties} onClick={toggleFromRow}
       className={`hb-row group cursor-pointer grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 px-5 py-3.5 transition-colors ${open ? 'bg-white/[0.03]' : 'hover:bg-white/[0.025]'} ${COLS}`}>
       <span className="sm:col-start-1 sm:row-start-1">
-        <CheckButton checked={h.today === 'done'} disabled={h.today === 'rest'}
-          label={h.today === 'rest' ? `${h.t.text} is not scheduled today` : `Mark ${h.t.text} done today`} onClick={onToggle} />
+        <CheckButton checked={h.today === 'done'} disabled={h.today === 'rest' || h.today === 'before'}
+          label={h.today === 'before' ? `${h.t.text} starts ${shortDate(new Date(h.t.createdAt))}` : h.today === 'rest' ? `${h.t.text} is not scheduled today` : `Mark ${h.t.text} done today`} onClick={onToggle} />
       </span>
 
       <div className="flex min-w-0 items-center gap-3 sm:col-start-2 sm:row-start-1">
@@ -99,7 +99,7 @@ function HabitRow({ h, open, ready, monthLead, onToggle, onOpen, onEdit, onRemov
         <div className="min-w-0">
           <p className={`truncate text-[15px] transition-colors duration-300 ${h.today === 'done' ? 'text-ink/50' : ''}`}>{h.t.text}</p>
           <p className="flex items-center gap-2 truncate text-xs text-ink/60">
-            <span className="truncate">{c.label}{h.t.time ? ` · ${h.t.time}` : ''}{h.t.duration ? ` · ${h.t.duration} min` : ''}</span>
+            <span className="truncate">{c.label}{h.t.time ? ` · ${h.t.time}` : ''}{h.t.duration ? ` · ${h.t.duration} min` : ''}{h.today === 'before' && <span className="text-teal/90"> · Starts {shortDate(new Date(h.t.createdAt))}</span>}</span>
             {h.run > 0 && (
               <span className="inline-flex shrink-0 items-center gap-1 text-orange-300/90" title={`${plural(h.run, 'day')} in a row`}>
                 <Icon name="flame" className="size-3" />{h.run}d
@@ -143,7 +143,14 @@ function HabitRow({ h, open, ready, monthLead, onToggle, onOpen, onEdit, onRemov
 
       <div className={`col-span-full grid transition-[grid-template-rows] duration-300 ease-out ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
         <div className="overflow-hidden">
-          <div data-no-toggle className="flex cursor-default flex-wrap items-start gap-x-10 gap-y-5 border-t border-white/10 pt-4 sm:pl-[3.25rem]">
+          <div data-no-toggle className="mb-3 cursor-text border-t border-white/10 pt-3 sm:pl-[3.25rem]">
+            <p className="whitespace-normal break-words text-[15px] font-medium leading-snug">{h.t.text}</p>
+            <p className="mt-1 text-xs text-ink/60">
+              {c.label}{h.t.time ? ` · ${h.t.time}` : ''}{h.t.duration ? ` · ${h.t.duration} min` : ''}
+              {' · '}{h.today === 'before' ? 'Starts ' : 'Tracking since '}{shortDate(new Date(h.t.createdAt))}
+            </p>
+          </div>
+          <div data-no-toggle className="flex cursor-default flex-wrap items-start gap-x-10 gap-y-5 sm:pl-[3.25rem]">
             <div>
               <p className="mb-2 text-[11px] text-ink/50">{h.month[0].date.toLocaleDateString('en-US', { month: 'long' })} · {h.month.length} days</p>
               <div className="grid w-[15.5rem] grid-cols-7 gap-1" role="img" aria-label={`${h.m.done} of ${h.m.possible} check-ins this month`}>
@@ -207,10 +214,10 @@ export default function Habits({ state, onAdd, onUpdate, onRemove, onToggle }: P
     .filter(h => active === 'all' || h.t.catId === active)
     .filter(h => !q.trim() || h.t.text.toLowerCase().includes(q.trim().toLowerCase()))
   const visible = scoped
-    .filter(h => filter === 'all' || (filter === 'today' && h.today !== 'rest') || (filter === 'completed' && h.today === 'done') || (filter === 'missed' && h.w.missed > 0))
+    .filter(h => filter === 'all' || (filter === 'today' && h.today !== 'rest' && h.today !== 'before') || (filter === 'completed' && h.today === 'done') || (filter === 'missed' && h.w.missed > 0))
     .sort((a, b) => (toMin(a.t.time) ?? 1e4) - (toMin(b.t.time) ?? 1e4) || PRIORITY_RANK[a.t.priority] - PRIORITY_RANK[b.t.priority])
-  const dueToday = visible.filter(h => h.today !== 'rest')
-  const later = visible.filter(h => h.today === 'rest')
+  const dueToday = visible.filter(h => h.today !== 'rest' && h.today !== 'before')
+  const later = visible.filter(h => h.today === 'rest' || h.today === 'before')
   const todayDone = dueToday.filter(h => h.today === 'done').length
 
   const weekT = sum(scoped.map(h => h.w))

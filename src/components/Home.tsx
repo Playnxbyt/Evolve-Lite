@@ -516,8 +516,8 @@ export default function Home({ state, wall, heroMedia, scene, onSetScene, onSetW
       </section>
 
       {/* ── Content: plain sections, no glass. Glass is kept for things you tap that float (nav, menus, the Up next card). ── */}
-      <div className="mt-2 grid items-start gap-x-6 gap-y-7 lg:mt-8 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-        <section aria-labelledby="home-today" className="fade-up" style={delay(1)}>
+      <div className="mt-2 grid grid-cols-[minmax(0,1fr)] items-start gap-x-6 gap-y-7 lg:mt-8 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+        <section aria-labelledby="home-today" className="fade-up min-w-0" style={delay(1)}>
           {selecting ? (
             <div className="section-head sel-head">
               <button onClick={exitSelect} className="flex items-center gap-1.5 rounded-full px-2 py-1.5 text-sm text-ink/80 hover:text-ink" aria-label="Cancel selection">
